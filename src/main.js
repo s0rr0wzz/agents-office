@@ -35,10 +35,10 @@ const CAM_DIST = 220;
 // float above their back rows instead of being shoved out to the screen edges.
 // V3.3: the Task Status panel owns the right ~430px at every zoom, so the overview target slides
 // along screen-right by half the panel width — the scene sits centred in what is left.
-const OVERVIEW = { base: [-9, 0, -9], zoom: 0.8 }; // (-9,-9) shifts the scene straight DOWN the screen, no sideways drift
+const OVERVIEW = { base: [-8, 0, -4], zoom: 0.64 }; // frames all 9 pods cleanly around the Brain
 const SR_ = new THREE.Vector3(1, 0, -1).normalize();
 function overviewPos() {
-  const pw = (tasks ? tasks.panelWidth() : 400) + 30;
+  const pw = innerWidth <= 820 ? 0 : ((tasks ? tasks.panelWidth() : 400) + 30);
   const ppw = OVERVIEW.zoom * innerHeight / (2 * FR);
   const sh = (pw / 2) / ppw;
   return [OVERVIEW.base[0] + SR_.x * sh, 0, OVERVIEW.base[2] + SR_.z * sh];
@@ -200,7 +200,7 @@ deptRT.brain.group.traverse(o => { if ((o.isMesh || o.isSprite) && !o.userData.d
    the brain↔dept relationship shows through the badge sweep + meetings.) */
 
 /* desks + people per dept */
-const COLS = { emails: 2, sales: 2, marketing: 2, ops: 2, fin: 2, delivery: 2 };
+const COLS = { emails: 2, sales: 2, marketing: 2, ops: 2, fin: 2, delivery: 2, invest: 2, ic: 2, exec: 2 };
 for (const a of AGENTS) {
   const dRT = deptRT[a.dept];
   const dept = DEPTS[a.dept];
@@ -274,7 +274,7 @@ loadConnectors().then(c => { mcpImpl = initMcp({ scene, hud, LAYOUT, DEPTS, FR, 
 applyTopbar(); // INDUSTRY PROFILE (12 Sep 2026): the demo company's name beside the brand
 
 // plants on outer corners
-for (const k of ['emails', 'sales', 'marketing', 'ops', 'delivery']) {
+for (const k of ['emails', 'sales', 'marketing', 'ops', 'delivery', 'invest', 'ic', 'exec']) {
   const L = LAYOUT[k];
   const sx = Math.sign(L.pos[0]), sz = Math.sign(L.pos[1]);
   const p = makePlant();
@@ -341,6 +341,15 @@ const BB_ROWS = profileRows() || {
   fin: [
     ['INVOICES ISSUED', () => Math.round(kv('invoices'))],
     ['BILLS PAID', () => STATS.billsPaid]],
+  invest: [
+    ['TICKERS TRACKED', () => STATS.tickers],
+    ['MEMOS THIS WEEK', () => STATS.memos]],
+  ic: [
+    ['EDA RUNS TUNED', () => STATS.edaRuns],
+    ['PPA GAIN', () => '+' + STATS.ppaGain.toFixed(1) + '%']],
+  exec: [
+    ['HRS PROTECTED', () => STATS.hrsSaved.toFixed(1) + 'h'],
+    ['BRIEFS SENT', () => STATS.briefsSent]],
   brain: [
     ['NOTES INDEXED', () => brainNotes.toLocaleString('en-NZ')]],
 };
@@ -381,13 +390,16 @@ for (const k of [...DEPT_KEYS, 'brain']) {
   // side = hangs off the pod's edge, vertically centred (fin: its back corner is the Brain;
   // ops: its back corner is the marketing pod's front row).
   const ANCHOR = {
-    marketing: [-36, 8.6, 13.4],
-    emails:    [-30, 8.6, -32.6],
-    delivery:  [0, 10.6, -57.6],   // y 10.6: the top-bar clamp otherwise lands it on the back-row pills
-    sales:     [48, 8.6, -32],     // over the pod's right corner — past the DELIVERY pod's desks and the Sales Lead pill
-    ops:       [-13.5, 4, 54],     // side LEFT
-    fin:       [43.5, 4, 17],      // side RIGHT
-    brain:     [-5.5, 3.2, -5.5],  // just above the pod's back corner
+    delivery:  [0, 10.6, -65.6],
+    sales:     [46, 8.6, -52],
+    ic:        [72, 8.6, -15.6],
+    fin:       [61.5, 4, 26],
+    ops:       [1, 4, 64],
+    marketing: [-30, 8.6, 44.4],
+    invest:    [-64, 8.6, 12.4],
+    exec:      [-64, 8.6, -27.6],
+    emails:    [-34, 8.6, -55.6],
+    brain:     [-5.5, 3.2, -5.5],
   };
   deptRT[k].badgeAnchor = new THREE.Vector3(...ANCHOR[k]);
   if (k === 'fin') deptRT[k].sideBadge = true;
@@ -509,9 +521,9 @@ addEventListener('keydown', (e) => {
   else if (e.key === '-' || e.key === '_') zoomStep(1 / 1.5);
   else if (e.key === '0') zoomOut();
   else if (e.key === 'x' || e.key === 'X') { if (!meeting) planMeeting(performance.now()); }
-  else if (e.key >= '1' && e.key <= '6') { // jump straight to a department
-    const dept = ['marketing', 'emails', 'sales', 'ops', 'fin', 'delivery'][+e.key - 1];
-    if (focused !== dept) enterFocus(dept);
+  else if (e.key >= '1' && e.key <= '9') { // jump straight to a department
+    const dept = ['marketing', 'emails', 'sales', 'ops', 'fin', 'delivery', 'invest', 'ic', 'exec'][+e.key - 1];
+    if (dept && focused !== dept) enterFocus(dept);
   }
   else if (e.key === 'c' || e.key === 'C') { // in a department: open its (lead) agent's chat
     if (focused && focused !== 'brain') {
@@ -590,7 +602,7 @@ const vignette = document.getElementById('vignette');
 const mMsgs = document.getElementById('mMsgs');
 let modalOpen = null, modalTab = 'chat'; // modalOpen = agent id open in the rail slide-over
 // V3.3: the rail docks LEFT for every department — the task panel has the right side
-const RAIL_SIDE = { marketing: 'left', emails: 'left', sales: 'left', ops: 'left', fin: 'left', delivery: 'left' };
+const RAIL_SIDE = { marketing: 'left', emails: 'left', sales: 'left', ops: 'left', fin: 'left', delivery: 'left', invest: 'left', ic: 'left', exec: 'left' };
 const SCREEN_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
 
 function ensureChat(id) {

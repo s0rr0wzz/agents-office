@@ -66,6 +66,23 @@ const POOL = {
   cass:  ['Sync the {co} assets to the portal', 'Organise the {co} asset library', 'Export the logo set, 4 formats', 'Archive the finished {co} files', 'Tag 60 assets by campaign'],
   dasst: ['Draft the {co} social templates', 'Resize the {co} banners, 6 sizes', 'Mock up the {co} landing page', 'Prepare the {co} brand sheet', 'Design the {co} report cover'],
   ona:   ['Kickoff call prep for {co}', 'Onboarding checklist for {co}', 'Set up the {co} client portal', 'Walk {co} through the first report', 'Day-7 check-in with {co}'],
+  ilead: ['Review weekly stock watchlist & theses', 'Synthesize investment committee memo', 'Check macro vs portfolio allocation', 'Prioritize top 3 equity research deep dives'],
+  macro: ['Weekly macro brief: rates, FX & liquidity', 'Map sector rotation across VN & US markets', 'Assess central bank policy impact on banks & tech'],
+  fund:  ['Run P/E, P/B & DCF valuation on watchlist leader', 'Audit Q3 financial statements & FCF conversion', 'Compare moat & ROIC across top 2 sector peers'],
+  tech:  ['Map support, resistance & breakout levels on watchlist', 'Review RSI, MACD & volume profile for entry timing', 'Set stop-loss & invalidation levels for open ideas'],
+  news:  ['Summarize today’s earnings & corporate catalysts', 'Track upcoming dividend & AGM dates', 'Filter high-impact sector news for watchlist'],
+  risk:  ['Audit single-position concentration limits', 'Compute Risk/Reward & portfolio drawdown scenarios', 'Draft monthly portfolio rebalancing checklist'],
+  iclead:['Plan RTL-to-GDSII PPA optimization sprint', 'Review critical timing closure strategy with team', 'Sign off EDA flow upgrade roadmap'],
+  rtldev:['Review SystemVerilog RTL for lint & CDC clean', 'Write Python/Tcl automation script for flow parsing', 'Optimize datapath pipeline for timing'],
+  flowopt:['Tune Synthesis & P&R recipe for -15% runtime', 'Reduce CTS clock skew & routing congestion', 'Improve power/performance/area across top block'],
+  toolguru:['Tune Fusion Compiler / Innovus app_options', 'Debug PrimeTime / Tempus SDC constraint warnings', 'Prepare clean Tcl ECO script for setup fixes'],
+  verif: ['Audit UVM functional coverage & SVA assertions', 'Run multi-corner STA & OCV sign-off checklist', 'Resolve DRC/LVS & IR drop sign-off flags'],
+  icdata:['Compare QoR/PPA regression table across flow runs', 'Identify top runtime & memory bottleneck stages', 'Summarize weekly silicon benchmark metrics'],
+  xlead: ['Design today’s high-leverage priority schedule', 'Triage top 3 decisions & delegate routine tasks', 'Prepare weekly executive review across all depts'],
+  sched: ['Protect 3-hour morning Deep Work time block', 'Batch fragmented meetings into afternoon window', 'Resolve calendar conflicts for next week'],
+  brief: ['Compile Morning Executive Brief (top 3 priorities)', 'Prepare 1-page context notes for today’s calls', 'Track open follow-ups & waiting decisions'],
+  focus: ['Audit weekly time leaks & low-leverage work', 'Recommend routines to automate repetitive tasks', 'Optimize daily energy rhythm & focus habits'],
+  muse:  ['Synthesize creative notes & ideas into the Brain', 'Brainstorm high-leverage personal workflow upgrades', 'Draft clear executive memo from rough thoughts'],
 };
 
 // keywords that route a typed task to the right agent inside the chosen department
@@ -88,6 +105,23 @@ const KEYS = {
   qa: ['qa', 'test', 'check', 'proof', 'bug', 'regression'], crep: ['report', 'status', 'results', 'monthly'],
   cass: ['asset', 'file', 'portal', 'library', 'export', 'logo'], dasst: ['design', 'mock', 'template', 'banner', 'brand sheet', 'resize'],
   ona: ['onboard', 'kickoff', 'checklist', 'welcome'],
+  ilead: ['memo', 'thesis', 'committee', 'strategy', 'watchlist', 'invest'],
+  macro: ['macro', 'vĩ mô', 'rate', 'lãi suất', 'fx', 'tỷ giá', 'inflation', 'sector', 'vn-index', 'fed'],
+  fund:  ['fundamental', 'cơ bản', 'bctc', 'dcf', 'p/e', 'p/b', 'valuation', 'định giá', 'fcf', 'roe', 'moat', 'earnings'],
+  tech:  ['technical', 'kỹ thuật', 'chart', 'rsi', 'macd', 'support', 'resistance', 'breakout', 'volume', 'entry'],
+  news:  ['news', 'tin tức', 'catalyst', 'dividend', 'cổ tức', 'm&a', 'event', 'kqkd'],
+  risk:  ['risk', 'rủi ro', 'portfolio', 'danh mục', 'sizing', 'drawdown', 'rebalance', 'allocation', 'stop-loss'],
+  iclead:['architecture', 'roadmap', 'lead', 'sign off', 'chip', 'soc', 'vi mạch'],
+  rtldev:['rtl', 'verilog', 'systemverilog', 'sv', 'code', 'python', 'tcl', 'c++', 'lint', 'cdc', 'rdc', 'script'],
+  flowopt:['flow', 'ppa', 'synthesis', 'floorplan', 'pnr', 'p&r', 'cts', 'timing', 'congestion', 'runtime', 'power', 'area'],
+  toolguru:['synopsys', 'cadence', 'calibre', 'fusion', 'innovus', 'icc2', 'primetime', 'tempus', 'genus', 'vcs', 'xcelium', 'openroad', 'yosys', 'sdc', 'eco', 'tool', 'flag'],
+  verif: ['uvm', 'sva', 'verif', 'formal', 'sta', 'drc', 'lvs', 'ir drop', 'em', 'coverage', 'sign-off'],
+  icdata:['qor', 'benchmark', 'regression', 'log', 'metric', 'bottleneck', 'compare'],
+  xlead: ['priority', 'ưu tiên', 'strategy', 'chief', 'delegate', 'plan', 'lập lịch', 'tuần'],
+  sched: ['calendar', 'lịch', 'time-block', 'meeting', 'họp', 'deep work', 'conflict', 'timezone'],
+  brief: ['brief', 'tóm tắt', 'morning', 'sáng', 'follow-up', 'deadline', 'prep'],
+  focus: ['focus', 'audit', 'habit', 'thói quen', 'automate', 'routine', 'time leak', 'tối ưu thời gian'],
+  muse:  ['muse', 'idea', 'ý tưởng', 'creative', 'sáng tạo', 'brainstorm', 'external'],
 };
 
 // handoff chains — one piece of work passing desk to desk (the multi-agent story)
@@ -140,9 +174,9 @@ export function initTasks(ctx) {
   let seq = 1;
   // V3.5 routines. Live: the server's list (polled). Demo: session-only, fired by this tick.
   const routines = []; let rseq = 1, polling = false, railAgent = null, railExp = false;
-  const RT_DEPTS = ['emails', 'fin', 'sales'];
-  const RT_NAMES = PROFILE ? Object.fromEntries(Object.entries(PROFILE.pods).map(([k, v]) => [k, titleCase(v)])) : { emails: 'Emails', fin: 'Accounting', sales: 'Sales', marketing: 'Marketing', ops: 'Operations', delivery: 'Delivery' };
-  const rtRefuse = k => `Routines come to ${RT_NAMES[k] || k} in a later release. This release: Emails, Accounting and Sales.`;
+  const RT_DEPTS = ['emails', 'fin', 'sales', 'invest', 'ic', 'exec'];
+  const RT_NAMES = PROFILE ? Object.fromEntries(Object.entries(PROFILE.pods).map(([k, v]) => [k, titleCase(v)])) : { emails: 'Emails', fin: 'Accounting', sales: 'Sales', marketing: 'Marketing', ops: 'Operations', delivery: 'Delivery', invest: 'Investment', ic: 'IC & EDA', exec: 'Executive Secretary' };
+  const rtRefuse = k => `Routines come to ${RT_NAMES[k] || k} in a later release. Enabled: Emails, Accounting, Sales, Investment, IC & EDA and Executive Secretary.`;
   const deptRoutines = k => routines.filter(r => r.dept === k);
   const agentRoutines = id => routines.filter(r => r.agent === id);
   const nextOf = list => list.filter(r => !r.paused && r.nextAt).sort((a, b) => a.nextAt - b.nextAt)[0];
@@ -423,7 +457,7 @@ export function initTasks(ctx) {
       const text = title, k = dept;
       P_.input.value = ''; P_.input.disabled = true; P_.add.disabled = true;
       const team = asTeam(text);
-      say(team ? `Routing through Claude — <b>${leadOf(k).name}</b> is reading it for the team…` : `Routing through Claude — ${DEPTS[k].name.toLowerCase()} is reading it…`, 'busy');
+      say(team ? `Routing through ${aiLabel} — <b>${leadOf(k).name}</b> is reading it for the team…` : `Routing through ${aiLabel} — ${DEPTS[k].name.toLowerCase()} is reading it…`, 'busy');
       try {
         const mdl = chosenModel();
         const r = await fetch(API + '/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dept: k, text, model: mdl || undefined, effort: effortSend(), team: team || undefined }) });
@@ -436,7 +470,7 @@ export function initTasks(ctx) {
         say(st.team ? `Added — <b>${agentOf(t.agent).name}</b> has it and is splitting it across the team` : `Added — <b>${agentOf(t.agent).name}</b> has it${st.why ? ' · ' + esc(st.why) : ''}`);
         setTimeout(() => { if (!P_.input.value) P_.hint.classList.remove('on'); }, 7000);
       } catch (e) {
-        say(`Claude couldn't take it (${esc(e.message)}). Kept it on the board.`, 'err');
+        say(`${aiLabel} couldn't take it (${esc(e.message)}). Kept it on the board.`, 'err');
         const { agent: a } = route(k, text); addTask(a.id, text, 'you');
       }
       P_.input.disabled = false; P_.add.disabled = false; P_.input.blur(); // hand the keys back to the office
@@ -665,15 +699,18 @@ export function initTasks(ctx) {
     runLive(t, feedback);
     return true;
   }
+  let aiLabel = 'Gemini';
   async function connect() {
     if (!location.protocol.startsWith('http')) return;
     try {
       const h = await (await fetch(API + '/health')).json();
       if (!h.ok) return;
       live = true; setOfficeModel(h.model); setOfficeEffort(h.effort);
+      aiLabel = h.backend === 'agy-cli' || h.backend === 'gemini-cli' ? 'Gemini' : 'Claude';
+      if (P_.effort) P_.effort.hidden = h.backend === 'gemini-cli';
       if (h.teams) { teamsCfg = { enabled: h.teams.enabled !== false, max: h.teams.max || 4 }; P_.team.hidden = !teamsCfg.enabled; }
       const mode = panel.querySelector('.tp-mode');
-      if (mode) { mode.hidden = false; mode.textContent = 'LIVE · ' + (h.backend === 'anthropic-sdk' ? 'CLAUDE API' : 'CLAUDE'); mode.classList.add('live'); mode.title = `${h.name} · ${h.backend} · ${modelName(h.model)} by default · brain: ${h.brain}`; }
+      if (mode) { mode.hidden = false; mode.textContent = 'LIVE · ' + (h.backend === 'agy-cli' ? 'GEMINI' : h.backend === 'gemini-cli' ? 'GEMINI CLI' : h.backend === 'anthropic-sdk' ? 'CLAUDE API' : 'CLAUDE'); mode.classList.add('live'); mode.title = `${h.name} · ${h.backend} · ${modelName(h.model)} by default · brain: ${h.brain}`; }
       if (brain) { try { brain.setGraph(await (await fetch(API + '/brain')).json()); } catch {} }
       const list = await (await fetch(API + '/tasks')).json();
       for (const st of list) {
@@ -721,7 +758,7 @@ export function initTasks(ctx) {
         const w = now - t.addedAt;
         return `${who} · ${w < 60000 ? 'just added' : 'waiting ' + span(w)} · ${src}${teamBit(t)}${modelBit(t)}`;
       }
-      case 'doing': return `${who}${t.live ? (t.approved === undefined && t.draftAt ? ' · sending with Claude' : t.team?.members?.length ? ' · leading the team with Claude' : ' · working with Claude') : t.agent === 'vid' ? ' · rendering' : t.teamHold ? ' · waiting on the pieces' : ''}${t.routine ? ' · routine' : ''}${teamBit(t)}${modelBit(t)}`;
+      case 'doing': return `${who}${t.live ? (t.approved === undefined && t.draftAt ? ` · sending with ${aiLabel}` : t.team?.members?.length ? ` · leading the team with ${aiLabel}` : ` · working with ${aiLabel}`) : t.agent === 'vid' ? ' · rendering' : t.teamHold ? ' · waiting on the pieces' : ''}${t.routine ? ' · routine' : ''}${teamBit(t)}${modelBit(t)}`;
       case 'waiting': return `<span class="tp-amber">waiting ${span(now - t.changedAt)} for your tick</span> · ${who}${t.routine ? ' · routine draft' : ''}${teamBit(t)}${modelBit(t)}`;
       case 'scheduled': return `${who} · runs ${esc(untilText(t.dueAt))} · ${new Date(t.dueAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${timeStr(t.dueAt)}${t.needsOk ? ' · waits for your OK' : ''}${teamBit(t)}${modelBit(t)}`;
       case 'done': return `${who} · done ${timeStr(t.doneAt)}${t.approved ? (t.live ? ' · sent after your OK' : ' · approved') : ''}${t.late ? ' · <span class="tp-late">ran late</span>' : ''}${teamBit(t)}${modelBit(t)}${t.live ? (t.error ? ' · <span class="tp-amber">failed</span>' : ' · <span class="tp-res">result ready →</span>') : ''}`;
@@ -1011,8 +1048,13 @@ export function initTasks(ctx) {
     tasks.splice(tasks.indexOf(t), 1); dirty = true; feedPush(R[t.agent], '✕', `Cancelled: ${t.title}`);
     return true;
   }
+  const mobBtn = document.getElementById('mobTasks');
+  if (mobBtn) mobBtn.addEventListener('click', () => {
+    const on = document.body.classList.toggle('mobTasksOpen');
+    mobBtn.textContent = on ? '✕ TASKS' : '☰ TASKS';
+  });
   const calendar = initCalendar({ tasks, routines, agentOf, DEPTS, DEPT_KEYS, RT_DEPTS, rtRefuse, create: createScheduled, createRoutine: createRoutineAt, cancelTask: cancelScheduled, rtAct, openAgent: (id, tab) => openAgent && openAgent(id, tab), esc, isLive: () => live, officeModel: () => officeModel, MODEL_KEYS, modelName, business: () => document.title.replace(/ — Agents Office$/, ''), currentDept: () => dept });
   return { tick, toggle, open, close, openFor, isOpen, boardWidth, onFocusChange, onStuck, onResolve, calendar, createScheduled, cancelScheduled,
-           handleChat, addTask, revise, rowHTML, setDept, tasks, panelWidth: () => panel.offsetWidth, isLive: () => live,
+           handleChat, addTask, revise, rowHTML, setDept, tasks, panelWidth: () => (innerWidth <= 820 ? 0 : panel.offsetWidth), isLive: () => live,
            routines, addRoutine, rtAct, railFor, syncPills, refresh: poll, resolveLive, pendingReject, rejectLive, officeModel: () => officeModel, chosenModel, chosenEffort };
 }

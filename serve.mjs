@@ -43,14 +43,14 @@ import { loadConfig, ROOT } from './config.mjs';
 import { layoutGraph, readVault, readOfficeNotes } from './graph-build.mjs';
 import { DEPTS, DEPT_KEYS } from './src/data.js';
 import * as mcp from './mcp.mjs';
-import { loadRoster } from './roster.mjs';
+import { loadRoster, EXTERNAL as EXTERNAL_AGENTS_FILE } from './roster.mjs';
 import { loadSkills } from './skills.mjs';
 import * as learn from './learn.mjs';
 import * as onboard from './onboard.mjs';
 import * as routines from './routines.mjs';
 import * as usage from './usage.mjs';
 import * as teams from './teams.mjs';
-import { normModel, modelFor, modelArgs, modelId, modelName, MODEL_KEYS, DEFAULT_MODEL, normEffort, effortFor, effortName, EFFORT_KEYS } from './src/models.js';
+import { normModel, modelFor, modelArgs, modelId, modelName, MODEL_KEYS, DEFAULT_MODEL, PLAN_MODEL, normEffort, effortFor, effortName, EFFORT_KEYS } from './src/models.js';
 import { parseWhen, describe, valid as validWhen, untilText } from './src/when.js';
 
 const cfg = loadConfig();
@@ -59,31 +59,37 @@ const DATA = path.join(ROOT, 'data');
 const FILE = path.join(DATA, 'tasks.json');
 const BRAIN = cfg.brainPath;
 const NOTES_DIR = path.join(BRAIN, 'Agents Office');
-const CLI_CWD = path.join(os.tmpdir(), 'agents-office-cli'); // an empty cwd: no CLAUDE.md, no repo context
+const CLI_CWD = path.join(os.tmpdir(), 'agents-office-cli'); // an empty cwd: no repo context, coding tools excluded
+const CLI_CWD_NOTOOLS = path.join(os.tmpdir(), 'agents-office-cli-notools');
 const version = (() => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version; } catch { return '?'; } })();
 const RUN_TIMEOUT = Math.max(60, +cfg.timeout || 300) * 1000; // agents with tools take longer than a plain draft
-{ const m = normModel(cfg.model); if (cfg.model && !m) console.warn(`config: model must be sonnet, opus or fable (got "${cfg.model}") — using ${DEFAULT_MODEL}`); cfg.model = m || DEFAULT_MODEL; } // V3.6: three models, by name
+{ const m = normModel(cfg.model); if (cfg.model && !m) console.warn(`config: model must be ${MODEL_KEYS.join(', ')} (got "${cfg.model}") — using ${DEFAULT_MODEL}`); cfg.model = m || DEFAULT_MODEL; }
+{ const pm = normModel(cfg.planModel); cfg.planModel = pm || PLAN_MODEL; }
 { const e = normEffort(cfg.effort); if (cfg.effort && !e) console.warn(`config: effort must be low, medium, high, xhigh or max (got "${cfg.effort}") — using the model's own`); cfg.effort = e || ''; } // V3.6.1: the office's effort, empty = the model's own
 mcp.configure(cfg);
 const TEAMS = teams.settings(cfg); // V3.2 (16 Sep): { enabled, max }
 const roster = loadRoster(BRAIN);
-const AGENTS = roster.agents; // id · department · lead · name · role · does · tools · brief
+const AGENTS = roster.agents; // id · department · lead · name · role · does · tools · brief · external · adapter
 for (const w of roster.problems) console.warn('agents:', w);
 let skills = loadSkills(BRAIN, AGENTS); // reloaded before every task and chat, so a new skill needs no restart
 for (const w of skills.problems) console.warn('skills:', w);
-// the roster's editable fields are re-read too (a brief written by the lead's interview, or by hand, lands without a restart)
+// the roster's editable fields (and newly plugged-in external agents) are re-read without a restart
 function reloadRoster() {
   const r = loadRoster(BRAIN);
-  for (const a of r.agents) { const cur = AGENTS.find(x => x.id === a.id); if (cur) Object.assign(cur, { name: a.name, role: a.role, does: a.does, tools: a.tools, brief: a.brief }); }
+  for (const a of r.agents) {
+    const cur = AGENTS.find(x => x.id === a.id);
+    if (cur) Object.assign(cur, { name: a.name, role: a.role, does: a.does, tools: a.tools, brief: a.brief, model: a.model, effort: a.effort, external: a.external, adapter: a.adapter });
+    else AGENTS.push(a);
+  }
   if (r.problems.join() !== roster.problems.join()) for (const w of r.problems) console.warn('agents:', w);
-  Object.assign(roster, { problems: r.problems, customised: r.customised, briefed: r.briefed, files: r.files });
+  Object.assign(roster, { problems: r.problems, customised: r.customised, briefed: r.briefed, external: r.external, files: r.files });
 }
 const refreshSkills = () => { reloadRoster(); const s = loadSkills(BRAIN, AGENTS); if (s.problems.join() !== skills.problems.join()) for (const w of s.problems) console.warn('skills:', w); skills = s; return s; };
 const leadOf = dept => AGENTS.find(a => a.department === dept && a.lead) || AGENTS.find(a => a.department === dept);
 const setupMap = () => Object.fromEntries(DEPT_KEYS.map(k => [k, onboard.isSetUp(AGENTS, skills, k)]));
 
-let backend = 'claude-cli', sdk = null;
-if (process.env.ANTHROPIC_API_KEY) {
+let backend = cfg.provider === 'agy' ? 'agy-cli' : cfg.provider === 'gemini' ? 'gemini-cli' : 'claude-cli', sdk = null;
+if (backend === 'claude-cli' && process.env.ANTHROPIC_API_KEY) {
   try {
     const { default: Anthropic } = await import('@anthropic-ai/sdk');
     sdk = new Anthropic(); backend = 'anthropic-sdk';
@@ -94,17 +100,22 @@ if (process.env.ANTHROPIC_API_KEY) {
 const load = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return []; } };
 const save = list => { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify(list, null, 2)); };
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-/* ---------- the usage gauge (V3.6, A3): Claude's own numbers, the office's count underneath ---------- */
+/* ---------- the usage gauge (V3.6, A3): provider's numbers, the office's count underneath ---------- */
 const USTATE = usage.loadState(DATA);
 let usageCache = { at: 0, value: null, stale: true };
 async function getUsage(force) {
   if (!force && !usageCache.stale && usageCache.value && Date.now() - usageCache.at < 60000) return usageCache.value;
+  if (backend === 'agy-cli' || backend === 'gemini-cli') {
+    const v = { ...usage.fallback(USTATE), reason: `tracking ${backend === 'agy-cli' ? 'Antigravity (Gemini)' : 'Gemini CLI'} runs locally` };
+    usageCache = { at: Date.now(), value: v, stale: false };
+    return v;
+  }
   const u = await usage.fetchUsage();
   const v = u.ok ? { ...u, office: usage.fallback(USTATE).window } : { ...usage.fallback(USTATE), reason: u.reason };
   usageCache = { at: Date.now(), value: v, stale: false };
   return v;
 }
-function bumpUsage(u) { if (!u) return; Object.assign(USTATE, usage.record(USTATE, u)); usage.saveState(DATA, USTATE); usageCache.stale = true; }
+function bumpUsage(u, modelKey = null) { if (!u) return; Object.assign(USTATE, usage.record(USTATE, u, Date.now(), modelKey)); usage.saveState(DATA, USTATE); usageCache.stale = true; }
 const slug = t => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 
 /* ---------- ask Claude ---------- */
@@ -118,7 +129,185 @@ function ranOn(mu, want) {
   const fam = normModel(want) || cfg.model;
   return keys.find(k => k.includes(fam)) || keys.filter(k => !/haiku/.test(k)).sort((a, b) => (mu[b].outputTokens || 0) - (mu[a].outputTokens || 0))[0] || keys[0];
 }
-async function askX(system, user, { maxTokens = 4000, tools = true, timeout = RUN_TIMEOUT, model = cfg.model, effort = null } = {}) { // model: sonnet · opus · fable · effort: low…max or null = the model's own (src/models.js)
+const GEMINI_EXCLUDED_BASE = [
+  'run_shell_command', 'write_file', 'replace', 'read_file', 'read_many_files',
+  'list_directory', 'glob', 'grep_search', 'save_memory', 'activate_skill', 'delegate_to_agent',
+];
+function ensureGeminiCwd(allowTools) {
+  const cwd = allowTools ? CLI_CWD : CLI_CWD_NOTOOLS;
+  const dir = path.join(cwd, '.gemini');
+  fs.mkdirSync(dir, { recursive: true });
+  const exclude = [...GEMINI_EXCLUDED_BASE];
+  if (!allowTools || cfg.tools?.web === false) exclude.push('google_web_search', 'web_fetch');
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ tools: { exclude } }, null, 2));
+  return cwd;
+}
+function askGeminiCLI(system, user, { tools = true, timeout = RUN_TIMEOUT, model = cfg.model, effort = null } = {}) {
+  const cwd = ensureGeminiCwd(tools);
+  const sysFile = path.join(cwd, `sys-${nid()}.md`);
+  fs.writeFileSync(sysFile, String(system || ''), 'utf8');
+  const cleanup = () => { try { fs.unlinkSync(sysFile); } catch {} };
+  const args = ['-p', user, '-o', 'stream-json', '--skip-trust', ...modelArgs(model, effort, 'gemini')];
+  if (tools) {
+    args.push('--approval-mode', 'yolo');
+    const allowedMcp = mcp.allowedMcpServerNames();
+    if (allowedMcp.length) args.push('--allowed-mcp-server-names', ...allowedMcp);
+  } else {
+    args.push('--approval-mode', 'plan');
+  }
+  const env = { ...process.env, GEMINI_SYSTEM_MD: sysFile };
+  return new Promise((resolve, reject) => {
+    const p = spawn('gemini', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', rawAll = '', err = '', text = '', preToolText = '', used = [], gotResult = false, usageOut = null, modelUsed = null, streamErr = '';
+    const timer = setTimeout(() => { p.kill('SIGKILL'); cleanup(); reject(new Error(`Gemini took longer than ${timeout / 1000} s`)); }, timeout);
+    const feed = line => {
+      if (!line.trim()) return;
+      let j; try { j = JSON.parse(line); } catch { return; }
+      if (j.type === 'init' && j.model) modelUsed = j.model;
+      if (j.type === 'message' && j.role === 'assistant') {
+        const c = String(j.content || '');
+        text = j.delta ? text + c : c;
+      }
+      if (j.type === 'tool_use') {
+        const tn = j.tool_name || j.tool || j.name;
+        if (tn && !used.includes(tn)) used.push(tn);
+        if (text.trim()) { preToolText = text; text = ''; }
+      }
+      if (j.type === 'error') streamErr = j.message || j.error?.message || streamErr;
+      if (j.type === 'result') {
+        gotResult = true;
+        if (j.stats) usageOut = j.stats;
+        if (j.status === 'error' && j.error?.message) streamErr = j.error.message;
+      }
+    };
+    p.stdout.on('data', d => {
+      const s = String(d);
+      if (rawAll.length < 32000) rawAll += s;
+      out += s;
+      let i; while ((i = out.indexOf('\n')) >= 0) { feed(out.slice(0, i)); out = out.slice(i + 1); }
+    });
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', e => { clearTimeout(timer); cleanup(); reject(new Error(e.code === 'ENOENT' ? 'Gemini CLI is not installed (gemini not found on PATH)' : e.message)); });
+    p.on('close', code => {
+      clearTimeout(timer); cleanup(); feed(out);
+      const finalText = (text.trim() || preToolText.trim()).trim();
+      if (!finalText) {
+        let parsedErr = streamErr;
+        if (!parsedErr) {
+          try { const j = JSON.parse(rawAll); if (j?.error?.message) parsedErr = j.error.message; } catch {}
+        }
+        if (/set an Auth method|GEMINI_API_KEY/i.test(parsedErr || err)) {
+          return reject(new Error('Gemini CLI chưa đăng nhập — hãy mở Terminal chạy `gemini` để đăng nhập bằng Google (hoặc đặt biến GEMINI_API_KEY).'));
+        }
+        if (code !== 0 || parsedErr) return reject(new Error(`gemini exited ${code}${parsedErr ? ': ' + parsedErr.slice(0, 300) : err ? ': ' + err.trim().slice(0, 300) : ''}`));
+      }
+      bumpUsage(usageOut);
+      resolve({ text: finalText, tools: used, usage: usageOut, modelId: modelUsed || modelId(model) });
+    });
+  });
+}
+function askAgyCLI(system, user, { tools = true, timeout = RUN_TIMEOUT, model = cfg.model, effort = null } = {}) {
+  fs.mkdirSync(CLI_CWD, { recursive: true });
+  const guard = tools
+    ? 'Do NOT run shell commands, inspect local disk files, or modify files. Answer directly using the company notes provided (and web search or connected MCP tools only if needed).'
+    : 'Do NOT use any tools, do NOT inspect files, do NOT run commands. Reply directly with the answer only.';
+  const prompt = `[SYSTEM INSTRUCTIONS — FOLLOW STRICTLY]\n${system}\n${guard}\n\n[USER REQUEST]\n${user}`;
+  const args = ['-p', prompt, '--output-format', 'stream-json', '--disable-slash-commands', ...modelArgs(model, effort, 'agy')];
+  const env = { ...process.env };
+  return new Promise((resolve, reject) => {
+    const p = spawn('agy', args, { cwd: CLI_CWD, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', rawAll = '', err = '', text = '', streamed = '', used = [], gotResult = false, usageOut = null, modelUsed = null, streamErr = '';
+    const timer = setTimeout(() => { p.kill('SIGKILL'); reject(new Error(`Gemini (agy) took longer than ${timeout / 1000} s`)); }, timeout);
+    const feed = line => {
+      if (!line.trim()) return;
+      let j; try { j = JSON.parse(line); } catch { return; }
+      if (j.event === 'init' && j.init?.model) modelUsed = j.init.model;
+      if (j.event === 'step_update' && j.step_update) {
+        const su = j.step_update;
+        if (su.step_type === 'agent_response' && su.text_delta) streamed += String(su.text_delta);
+        if (Array.isArray(su.tool_calls)) {
+          for (const tc of su.tool_calls) { const n = tc?.name || tc?.tool_name; if (n && !used.includes(n)) used.push(n); }
+        }
+      }
+      if (j.event === 'result' && j.result) {
+        gotResult = true;
+        if (typeof j.result.response === 'string') text = j.result.response.trim();
+        if (j.result.usage) usageOut = j.result.usage;
+        if (j.result.status === 'ERROR') streamErr = j.result.error || 'Antigravity CLI error';
+      } else if (j.status === 'ERROR' && j.error) {
+        streamErr = j.error;
+      }
+    };
+    p.stdout.on('data', d => {
+      const s = String(d);
+      if (rawAll.length < 32000) rawAll += s;
+      out += s;
+      let i; while ((i = out.indexOf('\n')) >= 0) { feed(out.slice(0, i)); out = out.slice(i + 1); }
+    });
+    p.stderr.on('data', d => { err += d; });
+    p.on('error', e => { clearTimeout(timer); reject(new Error(e.code === 'ENOENT' ? 'Antigravity CLI (agy) is not installed (agy not found on PATH)' : e.message)); });
+    p.on('close', code => {
+      clearTimeout(timer); feed(out);
+      const finalText = (text || streamed).trim();
+      if (!finalText) {
+        if (code !== 0 || streamErr) return reject(new Error(`agy exited ${code}${streamErr ? ': ' + streamErr.slice(0, 300) : err ? ': ' + err.trim().slice(0, 300) : ''}`));
+      }
+      bumpUsage(usageOut, normModel(model) || cfg.model);
+      resolve({ text: finalText, tools: used, usage: usageOut, modelId: modelUsed || modelId(model) });
+    });
+  });
+}
+async function askExternalAdapter(adapter, system, user, { timeout = RUN_TIMEOUT, agentName = 'external' } = {}) {
+  const ms = Math.max(10, adapter.timeoutSec || Math.round(timeout / 1000)) * 1000;
+  const fullPrompt = `${system}\n\n---\n${user}`;
+  if (adapter.type === 'http') {
+    const r = await fetch(adapter.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(adapter.headers || {}) },
+      body: JSON.stringify({ agent: agentName, system, user, prompt: fullPrompt }),
+      signal: AbortSignal.timeout(ms),
+    });
+    const raw = await r.text();
+    if (!r.ok) throw new Error(`External agent HTTP ${r.status}: ${raw.slice(0, 200)}`);
+    let text = raw.trim();
+    try {
+      const j = JSON.parse(raw);
+      text = String(j.reply ?? j.response ?? j.text ?? j.result ?? j.output ?? j.choices?.[0]?.message?.content ?? raw).trim();
+    } catch {}
+    return { text, tools: [], usage: null, modelId: `external:http` };
+  }
+  if (adapter.type === 'cli') {
+    fs.mkdirSync(CLI_CWD, { recursive: true });
+    let usedPlaceholder = false;
+    const args = (adapter.args || []).map(a => {
+      if (a.includes('{{prompt}}') || a.includes('{{user}}') || a.includes('{{system}}')) {
+        usedPlaceholder = true;
+        return a.replaceAll('{{prompt}}', fullPrompt).replaceAll('{{user}}', user).replaceAll('{{system}}', system);
+      }
+      return a;
+    });
+    return new Promise((resolve, reject) => {
+      const p = spawn(adapter.command, args, { cwd: CLI_CWD, env: process.env, stdio: [usedPlaceholder ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+      let out = '', err = '';
+      const timer = setTimeout(() => { p.kill('SIGKILL'); reject(new Error(`External CLI "${adapter.command}" timed out after ${ms / 1000} s`)); }, ms);
+      if (!usedPlaceholder && p.stdin) { p.stdin.write(fullPrompt); p.stdin.end(); }
+      p.stdout.on('data', d => { out += d; });
+      p.stderr.on('data', d => { err += d; });
+      p.on('error', e => { clearTimeout(timer); reject(new Error(e.code === 'ENOENT' ? `External agent CLI "${adapter.command}" not found on PATH` : e.message)); });
+      p.on('close', code => {
+        clearTimeout(timer);
+        const text = out.trim();
+        if (code !== 0 && !text) return reject(new Error(`${adapter.command} exited ${code}${err ? ': ' + err.trim().slice(0, 300) : ''}`));
+        resolve({ text, tools: [], usage: null, modelId: `external:${adapter.command}` });
+      });
+    });
+  }
+  throw new Error(`Unsupported external adapter type: ${adapter.type}`);
+}
+async function askX(system, user, { maxTokens = 4000, tools = true, timeout = RUN_TIMEOUT, model = cfg.model, effort = null, adapter = null, agentName = null } = {}) {
+  if (adapter) return askExternalAdapter(adapter, system, user, { timeout, agentName });
+  if (backend === 'agy-cli') return askAgyCLI(system, user, { tools, timeout, model, effort });
+  if (backend === 'gemini-cli') return askGeminiCLI(system, user, { tools, timeout, model, effort });
   if (sdk) {
     const res = await sdk.messages.create({ model: modelId(model), max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }] });
     if (res.stop_reason === 'refusal') throw new Error('Claude declined this request');
@@ -131,7 +320,7 @@ async function askX(system, user, { maxTokens = 4000, tools = true, timeout = RU
     '--disallowedTools', 'Bash,Edit,Write,Read,Glob,Grep,Agent,NotebookEdit,Task' + (allowed.includes('WebFetch') ? '' : ',WebFetch,WebSearch')];
   if (allowed.length) args.push('--allowedTools', allowed.join(','));
   args.push(...(tools ? mcp.cliArgs() : ['--no-chrome'])); // V3.2 (16 Sep): the owner's Chrome, when tools.browser is on
-  args.push(...modelArgs(model, effort));
+  args.push(...modelArgs(model, effort, 'claude'));
   const env = { ...process.env }; delete env.CLAUDECODE; // the CLI refuses to nest inside another Claude Code session
   return new Promise((resolve, reject) => {
     const p = spawn('claude', args, { cwd: CLI_CWD, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -182,7 +371,7 @@ function businessContext(index) {
 // the notes an agent would read for this task: name/word overlap, department MOC first
 function relevantNotes(index, dept, text, n = 4) {
   const words = new Set(String(text).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3));
-  const mocName = { emails: 'MOC-Emails', sales: 'MOC-Sales', marketing: 'MOC-Marketing', ops: 'MOC-Operations', fin: 'MOC-Finance', delivery: 'MOC-Delivery' }[dept];
+  const mocName = { emails: 'MOC-Emails', sales: 'MOC-Sales', marketing: 'MOC-Marketing', ops: 'MOC-Operations', fin: 'MOC-Finance', delivery: 'MOC-Delivery', invest: 'MOC-Investment', ic: 'MOC-IC-EDA', exec: 'MOC-Executive' }[dept];
   const scored = [];
   for (const [name, txt] of index) {
     if (['CLAUDE', 'index', 'log'].includes(name)) continue;
@@ -208,14 +397,14 @@ function agentBrief(a) {
   const lessons = learn.promptText(BRAIN, a);
   return (a.brief ? `\nSTANDING INSTRUCTIONS FROM THE OWNER\n${a.brief}\n` : '') + (skills.promptText(a) ? `\n${skills.promptText(a)}\n` : '') + (lessons ? `\n${lessons}\n` : '');
 }
-const toolKeys = names => [...new Set(names.map(n => /^mcp__/.test(n) ? mcp.keyOf(n) : n === 'WebSearch' || n === 'WebFetch' ? 'web' : null).filter(Boolean))];
+const toolKeys = names => [...new Set(names.map(n => mcp.keyOf(n)).filter(Boolean))];
 async function route(dept, text) {
   const d = DEPTS[dept]; refreshSkills();
   const system = `You are the router for ${cfg.name}, a business whose departments are run by AI agents. ` +
     'Pick the single best agent for the owner\'s request — an agent whose skills match the request is the right one — and return ONLY a JSON object — no prose, no code fences.';
   const user = `Department: ${d.name}\nAgents (id · name · role · what they do):\n${rosterText(dept)}\n\nOwner's request: "${text}"\n\n` +
     'Return: {"agent":"<id from the list>","title":"<clean imperative task title, max 70 characters>","plan":["<step>","<step>","<step>"],"eta_minutes":<integer>,"why":"<one short sentence>","needs_ok":<true if doing this involves sending, posting, paying, deleting or changing anything outside this machine; false if it only reads and reports>}';
-  const j = parseJSON(await ask(system, user, { maxTokens: 800, timeout: 150000, model: 'sonnet' })); // routing is a one-line JSON job: always Sonnet
+  const j = parseJSON(await ask(system, user, { maxTokens: 800, timeout: 150000, model: DEFAULT_MODEL })); // routing is a one-line JSON job: fast default model
   const valid = AGENTS.find(a => a.id === j.agent && a.department === dept);
   const agent = valid ? valid.id : (AGENTS.find(a => a.department === dept && a.lead) || AGENTS.find(a => a.department === dept)).id;
   return { agent, title: String(j.title || text).slice(0, 90), plan: Array.isArray(j.plan) ? j.plan.slice(0, 4).map(String) : [],
@@ -256,8 +445,8 @@ async function run(task, feedback, mode) { // mode: undefined (a task from the b
   const user = `Task: ${task.title}\nOwner's request: ${task.text}` + (task.plan?.length ? `\nAgreed plan: ${task.plan.join(' → ')}` : '') + routineLine + modeLine +
     (feedback && mode !== 'approve' ? `\n\nThe owner reviewed your previous version and asked for changes: "${feedback}"\nPrevious version:\n${task.result}` : '');
   const { pick, eff } = pickFor(task, a);
-  const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort });
-  if (!text) throw new Error('Claude returned nothing');
+  const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort, adapter: a.adapter, agentName: a.id });
+  if (!text) throw new Error('AI returned nothing');
   return { result: text, read, tools: toolKeys(tools), used: mcp.namesOf(tools), skills: skills.names(a), modelUsed: pick.model, modelFrom: pick.from, modelId: ran, effortUsed: eff.effort || '', effortFrom: eff.from };
 }
 
@@ -271,10 +460,10 @@ async function runTeam(task, mode) {
   const index = vaultIndex();
   const seats = AGENTS.filter(a => a.department === dept).map(a => ({ id: a.id, lead: a.lead, name: a.name, role: a.role, does: a.does, skills: skills.names(a) }));
   const max = Math.min(TEAMS.max, teams.askedSize(task.text) || TEAMS.max);
-  // 1. the plan — the lead splits the request across the desks (Sonnet, no tools: a JSON job)
+  // 1. the plan — the lead splits the request across the desks (planModel = Neon by default, no tools: a JSON job)
   const pp = teams.planPrompt({ business: cfg.name, deptName: DEPTS[dept].name, lead, seats, text: task.text, title: task.title, max, notes: contextText(index, relevantNotes(index, dept, task.title + ' ' + task.text, 3)).slice(0, 4000) });
   let plan;
-  try { plan = teams.parsePlan(await ask(pp.system, pp.user, { maxTokens: 1400, timeout: 150000, model: 'sonnet' }), { seats, lead, max, fallback: task }); }
+  try { plan = teams.parsePlan(await ask(pp.system, pp.user, { maxTokens: 1400, timeout: 150000, model: cfg.planModel }), { seats, lead, max, fallback: task }); }
   catch (e) { plan = { pieces: [{ agent: lead.id, title: task.title, text: task.text }], why: '', solo: true, error: e.message }; }
   task.team = { ...(task.team || {}), lead: lead.id, max, pieces: plan.pieces.map(p => ({ ...p, state: 'next' })), messages: [], why: plan.why, solo: plan.solo, plannedAt: Date.now() };
   persist(task);
@@ -289,7 +478,7 @@ async function runTeam(task, mode) {
       const system = agentSystem(a, index, read, { extra: teams.teamSection({ me: a, lead, pieces: task.team.pieces, nameOf }), words: 220 });
       const user = `Task (the whole request, for context): ${task.title}\nOwner's request: ${task.text}\n\nYOUR PIECE: ${piece.title}\n${piece.text}` + routineLineFor(task) + (mode === 'draft' ? modeLineFor('draft', task) : '');
       const { pick, eff } = pickFor(task, a);
-      const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort });
+      const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort, adapter: a.adapter, agentName: a.id });
       const { body, messages } = teams.parseMessages(text, ids);
       Object.assign(piece, { result: body || '(empty)', tools: toolKeys(tools), used: mcp.namesOf(tools), read, modelId: ran, error: !text });
       for (const m of messages) task.team.messages.push({ from: a.id, to: m.to === lead.id ? 'lead' : m.to, text: m.text, at: Date.now() });
@@ -309,7 +498,7 @@ async function runTeamLead(task, feedback, mode) {
   const user = teams.synthPrompt({ task, pieces: tm.pieces || [], messages: tm.messages || [], nameOf, feedback: mode === 'approve' ? null : feedback }) + routineLineFor(task) + modeLineFor(mode, task);
   const { pick, eff } = pickFor(task, lead);
   const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort, maxTokens: 6000 });
-  if (!text) throw new Error('Claude returned nothing');
+  if (!text) throw new Error('AI returned nothing');
   const allTools = [...new Set([...(tm.pieces || []).flatMap(p => p.tools || []), ...toolKeys(tools)])];
   const allUsed = [...new Set([...(tm.pieces || []).flatMap(p => p.used || []), ...mcp.namesOf(tools)])];
   const allRead = [...new Set([...read, ...(tm.pieces || []).flatMap(p => p.read || [])])];
@@ -335,7 +524,7 @@ async function chat(agentId, text, history) {
     'Use the company notes; say when something is not in them. If the owner asks you to look something up, use your tools. Nothing outbound is sent without the owner\'s explicit say-so.\n\n' +
     `${mcp.promptText(a.tools)}\n\nCOMPANY NOTES\n${businessContext(index)}\n\nRELEVANT NOTES\n${contextText(index, read)}\n\nYOUR RECENT TASKS\n${mine || '—'}`;
   const convo = (history || []).slice(-8).map(m => `${m.who === 'user' ? 'Owner' : a.name}: ${m.text}`).join('\n');
-  const { text: reply, tools } = await askX(system, (convo ? convo + '\n' : '') + `Owner: ${text}\n${a.name}:`, { maxTokens: 1200, model: modelFor({ agent: a.model, office: cfg.model }).model, effort: effortFor({ agent: a.effort, office: cfg.effort, model: modelFor({ agent: a.model, office: cfg.model }).model }).effort });
+  const { text: reply, tools } = await askX(system, (convo ? convo + '\n' : '') + `Owner: ${text}\n${a.name}:`, { maxTokens: 1200, model: modelFor({ agent: a.model, office: cfg.model }).model, effort: effortFor({ agent: a.effort, office: cfg.effort, model: modelFor({ agent: a.model, office: cfg.model }).model }).effort, adapter: a.adapter, agentName: a.id });
   return { reply, read, tools: toolKeys(tools), used: mcp.namesOf(tools) };
 }
 
@@ -451,7 +640,8 @@ const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'appli
 const body = req => new Promise((resolve, reject) => { let s = ''; req.on('data', d => { s += d; }); req.on('end', () => { try { resolve(s ? JSON.parse(s) : {}); } catch (e) { reject(e); } }); });
 
 await rebuildGraph();
-const discovering = mcp.discover().then(l => { console.log(`  connectors: ${l.filter(s => s.status === 'connected').length} connected of ${l.length} (claude mcp list)`); return l; });
+const cliToolsOn = () => backend === 'claude-cli' || backend === 'gemini-cli' || backend === 'agy-cli';
+const discovering = mcp.discover().then(l => { console.log(`  connectors: ${l.filter(s => s.status === 'connected').length} connected of ${l.length} (${backend === 'agy-cli' ? 'agy' : backend === 'gemini-cli' ? 'gemini' : 'claude'} mcp list)`); return l; });
 const agentsOut = () => { const setup = setupMap(); return AGENTS.map(a => ({ id: a.id, name: a.name, role: a.role, does: a.does, tools: a.tools, brief: a.brief || '', model: a.model || '', effort: a.effort || '', skills: skills.names(a), lessons: learn.count(BRAIN, a.id), department: a.department, lead: a.lead,
   interviewer: leadOf(a.department).id === a.id, setUp: setup[a.department] })); };
 const server = http.createServer(async (req, res) => {
@@ -463,11 +653,24 @@ const server = http.createServer(async (req, res) => {
       return res.end(url.pathname === '/dark' ? page.replace('<body>', '<body class="dark">') : page); // /dark: the same file, opened in dark mode
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, version, backend, model: cfg.model, modelName: modelName(cfg.model), models: MODEL_KEYS, effort: cfg.effort || '', efforts: EFFORT_KEYS, name: cfg.name, brain: BRAIN, notes: graph.notes, depts: DEPT_KEYS,
-      agents: agentsOut(), setup: setupMap(), routines: (l => ({ count: l.length, paused: l.filter(r => r.paused).length, depts: routines.ALLOWED }))(loadRoutines()), roster: { customised: roster.customised, briefed: roster.briefed, files: roster.files, problems: roster.problems }, skills: (({ count, shipped, brain, problems }) => ({ count, shipped, brain, problems }))(skills.summary()), tools: backend === 'claude-cli', mcp: mcp.summary(), teams: TEAMS, browser: mcp.summary().browser });
-    if (url.pathname === '/api/agents') return json(res, 200, { agents: agentsOut(), problems: roster.problems, files: roster.files });
+      agents: agentsOut(), setup: setupMap(), routines: (l => ({ count: l.length, paused: l.filter(r => r.paused).length, depts: routines.ALLOWED }))(loadRoutines()), roster: { customised: roster.customised, briefed: roster.briefed, files: roster.files, problems: roster.problems }, skills: (({ count, shipped, brain, problems }) => ({ count, shipped, brain, problems }))(skills.summary()), tools: cliToolsOn(), mcp: mcp.summary(), teams: TEAMS, browser: mcp.summary().browser });
+    if (url.pathname === '/api/agents' && req.method === 'GET') { reloadRoster(); return json(res, 200, { agents: agentsOut(), problems: roster.problems, files: roster.files }); }
+    if (url.pathname === '/api/agents/external' && req.method === 'POST') {
+      const b = await body(req);
+      if (!b || !b.id || !b.department || !DEPTS[b.department] || b.department === 'brain') return json(res, 400, { error: 'id and valid department required' });
+      const curDoc = (() => { try { return JSON.parse(fs.readFileSync(EXTERNAL_AGENTS_FILE, 'utf8')); } catch { return { agents: [] }; } })();
+      const list = Array.isArray(curDoc.agents) ? curDoc.agents : [];
+      const entry = { ...b, external: true };
+      const idx = list.findIndex(x => x.id === entry.id);
+      if (idx >= 0) list[idx] = entry; else list.push(entry);
+      curDoc.agents = list;
+      fs.writeFileSync(EXTERNAL_AGENTS_FILE, JSON.stringify(curDoc, null, 2) + '\n');
+      reloadRoster();
+      return json(res, 200, { ok: true, agent: AGENTS.find(x => x.id === entry.id) || entry, problems: roster.problems });
+    }
     if (url.pathname === '/api/skills') return json(res, 200, refreshSkills().summary()); // reloads from disk: edit a skill, hit this, see it
     if (url.pathname === '/api/lessons') return json(res, 200, { dir: learn.dir(BRAIN), agents: AGENTS.map(a => ({ id: a.id, name: a.name, ...learn.read(BRAIN, a.id) })).filter(x => x.rules.length || x.oneOffs.length) });
-    if (url.pathname === '/api/mcp') { if (url.searchParams.get('refresh') === '1') await mcp.discover(); else await discovering; return json(res, 200, { ...mcp.summary(), tools: backend === 'claude-cli' }); }
+    if (url.pathname === '/api/mcp') { if (url.searchParams.get('refresh') === '1') await mcp.discover(); else await discovering; return json(res, 200, { ...mcp.summary(), tools: cliToolsOn() }); }
     if (url.pathname === '/api/brain') return json(res, 200, graph);
     if (url.pathname === '/api/usage') return json(res, 200, await getUsage(url.searchParams.get('refresh') === '1')); // V3.6: the plan's gauge (never a 500: unavailable is an answer)
     if (url.pathname === '/api/tasks' && req.method === 'GET') return json(res, 200, load());
@@ -559,7 +762,7 @@ const server = http.createServer(async (req, res) => {
       if (leadOf(a.department).id === a.id) { // the department lead can run the set-up interview
         refreshSkills();
         const o = await onboard.handle(String(text).trim(), { dept: a.department, deptName: DEPTS[a.department].name, lead: a, agents: AGENTS.filter(x => x.department === a.department),
-          connected: mcp.summary().servers?.filter(x => x.status === 'connected').map(x => x.name || x.key) || [], brainPath: BRAIN, dataDir: DATA, ask, business: cfg.name, afterWrite: refreshSkills });
+          connected: mcp.summary().servers?.filter(x => x.status === 'connected').map(x => x.name || x.key) || [], brainPath: BRAIN, dataDir: DATA, ask: (s, u, o) => ask(s, u, { model: cfg.planModel, ...o }), business: cfg.name, afterWrite: refreshSkills });
         if (o) { if (o.wrote) console.log(`★ ${a.name} set up ${DEPTS[a.department].name}: ${o.wrote.briefs.length} briefs${o.wrote.skill ? ', skill ' + o.wrote.skill.name : ''}`); return json(res, 200, { reply: o.reply, read: [], tools: [], interview: !o.wrote, setup: setupMap() }); }
       }
       const r = await chat(agent, String(text).trim(), history);
@@ -568,17 +771,26 @@ const server = http.createServer(async (req, res) => {
     json(res, 404, { error: 'not found' });
   } catch (e) { console.error(e); json(res, 500, { error: e.message }); }
 });
+function lanAddresses() {
+  const ips = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const iface of list || []) if (iface.family === 'IPv4' && !iface.internal) ips.push(iface.address);
+  }
+  return ips;
+}
 server.listen(cfg.port, () => {
-  console.log(`Agents Office ${version} → http://localhost:${cfg.port}`);
-  console.log(`  business: ${cfg.name}   brain: ${BRAIN} (${graph.notes} notes, ${graph.links.length} links)   claude: ${backend} · ${modelName(cfg.model)}${cfg.effort ? ' · effort ' + cfg.effort : ''} by default (routing on Sonnet)`);
-  getUsage(true).then(u => console.log(u.source === 'claude' ? `  usage: session ${u.session?.percent ?? '—'}% · week ${u.week?.percent ?? '—'}% (your Claude plan, as Claude Code shows it)` : `  usage: Claude's gauge unavailable (${u.reason}) — showing the office's own count`)).catch(() => {});
+  const lans = lanAddresses();
+  console.log(`Agents Office ${version} → http://localhost:${cfg.port}${lans.length ? '  (phone / LAN: ' + lans.map(ip => `http://${ip}:${cfg.port}`).join(', ') + ')' : ''}`);
+  console.log(`  business: ${cfg.name}   brain: ${BRAIN} (${graph.notes} notes, ${graph.links.length} links)   ai: ${backend} · ${modelName(cfg.model)} default / ${modelName(cfg.planModel)} plan & leads`);
+  getUsage(true).then(u => console.log(u.source === 'claude' ? `  usage: session ${u.session?.percent ?? '—'}% · week ${u.week?.percent ?? '—'}% (your Claude plan, as Claude Code shows it)` : `  usage: tracking runs locally (${u.reason || 'office counter'})`)).catch(() => {});
   console.log(`  tasks: ${FILE}   notes the agents write: ${NOTES_DIR}`);
   const rl = loadRoutines(); const nx = rl.filter(r => !r.paused && r.nextAt).sort((a, b) => a.nextAt - b.nextAt)[0];
   console.log(`  routines: ${rl.length} loaded${rl.some(r => r.paused) ? ' (' + rl.filter(r => r.paused).length + ' paused)' : ''}${nx ? ' · next ' + untilText(nx.nextAt) + ' ' + nx.title.toUpperCase() + ' (' + nx.agent + ')' : ''} · ${rlist.path}`);
-  setInterval(tickRoutines, 20000); tickRoutines(); // the clock: every 20 s; the first tick catches up anything missed while the office was off (once, marked LATE)
-  console.log(`  agents: 35 (${roster.customised} customised${roster.briefed ? ', ' + roster.briefed + ' briefed' : ''}${roster.files.length ? ' via ' + roster.files.join(' + ') : ''})   tools: ${backend === 'claude-cli' ? 'connected MCP servers' + (cfg.tools?.web === false ? '' : ' + web') + (mcp.browserOn() ? ' + the owner\'s Chrome (' + (mcp.browserState().installed ? 'extension paired' + (mcp.browserState().device ? ': ' + mcp.browserState().device : '') : 'extension NOT paired — run `claude --chrome` once') + ')' : '') : 'none on the API backend'}`);
+  const clockTimer = setInterval(tickRoutines, 20000); tickRoutines(); // the clock: every 20 s; the first tick catches up anything missed while the office was off (once, marked LATE)
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { clearInterval(clockTimer); server.close(() => process.exit(0)); });
+  console.log(`  agents: ${AGENTS.length} (${roster.customised} customised${roster.external ? ', ' + roster.external + ' external' : ''}${roster.briefed ? ', ' + roster.briefed + ' briefed' : ''}${roster.files.length ? ' via ' + roster.files.join(' + ') : ''})   tools: ${cliToolsOn() ? 'connected MCP servers' + (cfg.tools?.web === false ? '' : ' + web') + (mcp.browserOn() ? ' + the owner\'s Chrome (' + (mcp.browserState().installed ? 'extension paired' + (mcp.browserState().device ? ': ' + mcp.browserState().device : '') : 'extension NOT paired — run `claude --chrome` once') + ')' : '') : 'none on the API backend'}`);
   console.log(`  teams: ${TEAMS.enabled ? 'on — TEAM in the bar or "as a team" in the sentence; the lead splits it across up to ' + TEAMS.max + ' desks' : 'off (teams.enabled in office.config.json)'}`);
   const sk = skills.summary(); const setup = setupMap(); const notYet = DEPT_KEYS.filter(k => !setup[k]);
   console.log(`  skills: ${sk.count} (${sk.shipped} shipped in skills/, ${sk.brain} in ${path.join(NOTES_DIR, 'skills')})${sk.problems.length ? '   ⚠ ' + sk.problems.length + ' problem' + (sk.problems.length > 1 ? 's' : '') + ' — see npm run check' : ''}`);
-  console.log(`  set up: ${notYet.length === DEPT_KEYS.length ? 'no department yet — open a lead\'s chat and say "set up"' : notYet.length ? DEPT_KEYS.length - notYet.length + ' of 6 departments (not yet: ' + notYet.map(k => DEPTS[k].name).join(', ') + ')' : 'all six departments'}   lessons: ${learn.dir(BRAIN)}`);
+  console.log(`  set up: ${notYet.length === DEPT_KEYS.length ? 'no department yet — open a lead\'s chat and say "set up"' : notYet.length ? DEPT_KEYS.length - notYet.length + ' of ' + DEPT_KEYS.length + ' departments (not yet: ' + notYet.map(k => DEPTS[k].name).join(', ') + ')' : 'all ' + DEPT_KEYS.length + ' departments'}   lessons: ${learn.dir(BRAIN)}`);
 });

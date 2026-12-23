@@ -16,14 +16,18 @@ function readJSON(p) {
 export function loadConfig() {
   const base = readJSON(path.join(ROOT, 'office.config.json'));
   const local = readJSON(path.join(ROOT, 'office.config.local.json'));
-  const c = { name: 'Agents Office', brain: './brain', port: 4520, model: 'sonnet', ...base, ...local }; // V3.6: model = sonnet · opus · fable
+  const c = { name: 'Agents Office', brain: './brain', port: 4520, provider: 'agy', model: 'helium', planModel: 'neon', ...base, ...local }; // provider = agy · gemini · claude; default model = helium, plan/lead = neon
+  if (process.env.AO_PROVIDER) c.provider = process.env.AO_PROVIDER;
+  const prov = String(c.provider || 'agy').toLowerCase().trim();
+  c.provider = ['agy', 'gemini', 'claude'].includes(prov) ? prov : 'agy';
   c.mcp = { allow: [], deny: [], departments: {}, ...(base.mcp || {}), ...(local.mcp || {}) };
-  c.tools = { web: true, browser: true, ...(base.tools || {}), ...(local.tools || {}) }; // V3.2 (16 Sep): browser = Claude in Chrome
+  c.tools = { web: true, browser: c.provider === 'claude', ...(base.tools || {}), ...(local.tools || {}) }; // browser = Claude in Chrome (Claude provider only)
   c.teams = { enabled: true, max: 4, ...(base.teams || {}), ...(local.teams || {}) }; // V3.2 (16 Sep): Agent Teams
   if (process.env.AO_NAME) c.name = process.env.AO_NAME;
   if (process.env.AO_BRAIN) c.brain = process.env.AO_BRAIN;
   if (process.env.PORT) c.port = +process.env.PORT;
   if (process.env.AO_MODEL) c.model = process.env.AO_MODEL;
+  if (process.env.AO_PLAN_MODEL) c.planModel = process.env.AO_PLAN_MODEL;
   c.port = +c.port || 4520;
   c.brainPath = path.resolve(ROOT, c.brain);
   return c;

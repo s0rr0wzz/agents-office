@@ -1,0 +1,36 @@
+{
+  "_about": "Plug in external agents (CLI tools or HTTP/webhook agents like Muse, OpenAI-compatible bots, n8n, LangGraph, etc.) without editing code. Any entry with \"external\": true and a valid \"department\" joins the office automatically; entries matching an existing seat id (like \"muse\") wire that seat directly to your external adapter.",
+  "_examples": [
+    {
+      "id": "muse",
+      "department": "exec",
+      "external": true,
+      "name": "MUSE",
+      "role": "External Muse Assistant",
+      "does": "Runs via external Muse CLI for creative brainstorming and personal time optimization.",
+      "adapter": {
+        "type": "cli",
+        "command": "muse",
+        "args": ["-p", "{{prompt}}"],
+        "timeoutSec": 180
+      }
+    },
+    {
+      "id": "quant-webhook",
+      "department": "invest",
+      "external": true,
+      "name": "QUANT BOT",
+      "role": "External Quantitative Screener",
+      "does": "Calls a local or remote HTTP endpoint for live market screening and factor scoring.",
+      "adapter": {
+        "type": "http",
+        "url": "http://localhost:8080/api/agent",
+        "headers": {
+          "Authorization": "Bearer YOUR_TOKEN"
+        },
+        "timeoutSec": 120
+      }
+    }
+  ],
+  "agents": []
+}

@@ -31,6 +31,12 @@ export const AGENT_MCP = {
   // delivery
   dlead: ['notion', 'gmail'], pco: ['notion'], qa: ['notion'], crep: ['pandadoc', 'notion'], cass: ['canva', 'notion'],
   dasst: ['canva'], ona: ['gmail', 'notion'],
+  // investment
+  ilead: ['notion', 'gmail'], macro: ['notion'], fund: ['notion'], tech: ['notion'], news: ['notion', 'gmail'], risk: ['notion'],
+  // ic & eda
+  iclead: ['notion'], rtldev: ['notion'], flowopt: ['notion'], toolguru: ['notion'], verif: ['notion'], icdata: ['notion'],
+  // executive secretary
+  xlead: ['gmail', 'notion'], sched: ['gmail', 'notion'], brief: ['gmail', 'notion'], focus: ['notion'], muse: ['notion', 'gmail'],
 };
 applyAgentTools(AGENT_MCP); // INDUSTRY PROFILE (12 Sep 2026): per-industry demo file; no-op otherwise
 
@@ -44,16 +50,19 @@ const FRONT = new THREE.Vector3(1, 0, 1).normalize();
 // focusDim — the marketing focus look (row floating in the empty gap beside the pod, labels
 // under, pill above) is AJ's approved reference; support/sales re-anchor to match it.
 const DOCKS = {
-  marketing: { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },  // screen-left of pod — the approved reference look
-  emails:    { dir: SR.clone(),          dist: 12.5, h: 8.0,    // overview: screen-right of pod (was support's slot)
-               fdir: SR.clone().negate(), fdist: 12.5 },        // focus: mirror marketing (rail LEFT, empty gap left of pod)
-  delivery:  { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },  // rail LEFT like marketing → dock in the gap beside the pod
-  sales:     { dir: FRONT.clone(),       dist: 17.5, h: 8.0,    // overview: front row below the pod (old right-edge stack clipped off-screen)
-               fdir: SR.clone().negate(), fdist: 13.5 },        // focus: marketing-style row in the open floor (rail is RIGHT)
-  fin:       { dir: FRONT.clone(), dist: 20.5, h: 8.0 },        // front-bottom past the corner; camera-facing
-                                                                // (20.5 not 17.5 — the pod lost 2 rows in the ops/finance split)
-  ops:       { dir: SR.clone().negate(), dist: 13.5, h: 8.0,    // bottom-left pod: dock in the open floor to its screen-left
+  marketing: { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },
+  emails:    { dir: SR.clone(),          dist: 12.5, h: 8.0,
+               fdir: SR.clone().negate(), fdist: 12.5 },
+  delivery:  { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },
+  sales:     { dir: FRONT.clone(),       dist: 17.5, h: 8.0,
                fdir: SR.clone().negate(), fdist: 13.5 },
+  fin:       { dir: FRONT.clone(),       dist: 20.5, h: 8.0 },
+  ops:       { dir: SR.clone().negate(), dist: 13.5, h: 8.0,
+               fdir: SR.clone().negate(), fdist: 13.5 },
+  invest:    { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },
+  ic:        { dir: FRONT.clone(),       dist: 17.5, h: 8.0,
+               fdir: SR.clone().negate(), fdist: 13.5 },
+  exec:      { dir: SR.clone().negate(), dist: 12.5, h: 8.0 },
 };
 
 function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
@@ -203,7 +212,7 @@ export function initMcp({ scene, hud, LAYOUT, DEPTS, FR, R, connectors = null })
   const svg = document.createElementNS(svgNS, 'svg');
   svg.id = 'wires';
   hud.insertBefore(svg, hud.firstChild); // under every HUD overlay, above the 3D canvas
-  const PORT_CORNER = { marketing: [-1, 1], emails: [-1, -1], sales: [1, -1], ops: [1, -1], fin: [1, -1], delivery: [-1, -1] };
+  const PORT_CORNER = { marketing: [-1, 1], emails: [-1, -1], sales: [1, -1], ops: [1, -1], fin: [1, -1], delivery: [-1, -1], invest: [-1, 1], ic: [1, -1], exec: [-1, -1] };
   const wires = {}, wirePulses = [];
   Object.keys(BY_DEPT).forEach((dept, ji) => {
     const L = LAYOUT[dept], [cx, cz] = PORT_CORNER[dept];

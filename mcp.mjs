@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const DEPT_KEYS = ['emails', 'sales', 'marketing', 'ops', 'fin', 'delivery'];
+export const DEPT_KEYS = ['emails', 'sales', 'marketing', 'ops', 'fin', 'delivery', 'invest', 'ic', 'exec'];
 
 // known brands → logo key in src/mcplogos.js. Anything else gets a generated tile.
 const ALIASES = {
@@ -55,18 +55,21 @@ function logoKey(name) {
   for (const [key, list] of Object.entries(ALIASES)) if (list.includes(n)) return key;
   return null;
 }
-const STATUS = { '✔': 'connected', '✓': 'connected', '!': 'needs-auth', '✗': 'failed', '✘': 'failed', '⏸': 'pending' };
+const STATUS = { '✔': 'connected', '✓': 'connected', '!': 'needs-auth', '✗': 'failed', '✘': 'failed', '⏸': 'pending', '…': 'pending', '⛔': 'failed', '○': 'failed' };
 
 let servers = [];        // the last discovery, enriched by fromInit()
 let discoveredAt = 0;
 let cfgMcp = { allow: [], deny: [], departments: {} };
 let cfgWeb = true;
 let cfgBrowser = true; // V3.2 (16 Sep): Claude in Chrome for the agents
+let cfgProvider = 'agy';
 
 export function configure(cfg) {
+  const p = String(cfg.provider || 'agy').toLowerCase().trim();
+  cfgProvider = ['agy', 'gemini', 'claude'].includes(p) ? p : 'agy';
   cfgMcp = { allow: [], deny: [], departments: {}, ...(cfg.mcp || {}) };
   cfgWeb = cfg.tools?.web !== false;
-  cfgBrowser = cfg.tools?.browser !== false;
+  cfgBrowser = cfgProvider === 'claude' ? cfg.tools?.browser !== false : cfg.tools?.browser === true;
 }
 const matches = (s, x) => { const n = norm(x); return n && (norm(s.name) === n || s.id === x || s.key === n || toolId(x) === s.id); };
 const denied = s => cfgMcp.deny.some(x => matches(s, x));
@@ -76,18 +79,27 @@ function deptsFor(name, key) {
   for (const [k, v] of Object.entries(cfgMcp.departments || {})) if (norm(k) === norm(name) || (key && norm(k) === key)) return v.filter(d => DEPT_KEYS.includes(d));
   return DEPTS_BY_KEY[key || norm(name)] || DEPT_KEYS; // unknown → every pod (drawn as a shared connector)
 }
-function make(name, target, status) {
+function make(name, target, status, rawName = name) {
   const key = logoKey(name);
-  return { id: toolId(name), name: display(name), key, status, target: target || '', source: /^claude\.ai\s/i.test(name) ? 'claude.ai' : 'local',
+  return { id: toolId(name), rawName, name: display(name), key, status, target: target || '', source: /^claude\.ai\s/i.test(name) ? 'claude.ai' : 'local',
     depts: deptsFor(name, key), tools: [] };
 }
 export function parseList(text) {
   const out = [];
   for (const raw of String(text).split('\n')) {
     const line = raw.replace(/\x1b\[[0-9;]*m/g, '').trim();
-    const m = line.match(/^(.+?):\s+(.+?)\s+-\s+(\S)\s*(.*)$/); // "name: target - ✔ Connected"
+    // Gemini CLI format: "✓ serverName (from ext): target - Connected"
+    const gm = line.match(/^([✓✔✗✘!⏸…⛔○])\s+(.+?):\s+(.+?)\s+-\s+(.*)$/);
+    if (gm) {
+      const cleanName = gm[2].replace(/\s+\(from\s+[^)]+\)$/, '').trim();
+      const st = STATUS[gm[1]] || (/connected/i.test(gm[4]) ? 'connected' : /auth/i.test(gm[4]) ? 'needs-auth' : /connect|pend/i.test(gm[4]) ? 'pending' : 'failed');
+      out.push(make(cleanName, gm[3], st, cleanName));
+      continue;
+    }
+    // Claude CLI format: "name: target - ✔ Connected"
+    const m = line.match(/^(.+?):\s+(.+?)\s+-\s+(\S)\s*(.*)$/);
     if (!m) continue;
-    out.push(make(m[1], m[2], STATUS[m[3]] || (/connected/i.test(m[4]) ? 'connected' : /auth/i.test(m[4]) ? 'needs-auth' : 'failed')));
+    out.push(make(m[1], m[2], STATUS[m[3]] || (/connected/i.test(m[4]) ? 'connected' : /auth/i.test(m[4]) ? 'needs-auth' : 'failed'), m[1]));
   }
   return out;
 }
@@ -113,10 +125,11 @@ export function cliArgs() { return cfgBrowser ? ['--chrome'] : ['--no-chrome']; 
 export function discover({ timeout = 45000 } = {}) {
   return new Promise(resolve => {
     const env = { ...process.env }; delete env.CLAUDECODE;
+    const bin = cfgProvider === 'claude' ? 'claude' : cfgProvider === 'gemini' ? 'gemini' : 'agy';
     let out = '', done = false;
     const finish = list => { if (done) return; done = true; if (list) { servers = withBrowser(list); discoveredAt = Date.now(); } resolve(servers); };
     let p;
-    try { p = spawn('claude', ['mcp', 'list'], { env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return finish([]); }
+    try { p = spawn(bin, ['mcp', 'list'], { env, stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return finish([]); }
     const timer = setTimeout(() => { try { p.kill('SIGKILL'); } catch {} finish(parseList(out)); }, timeout);
     p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
     p.on('error', () => { clearTimeout(timer); finish([]); });
@@ -144,8 +157,24 @@ export function allowedTools() {
   if (cfgWeb) t.push('WebSearch', 'WebFetch');
   return t;
 }
-export const keyOf = toolName => { const m = /^mcp__(.+?)__/.exec(toolName); if (!m) return null; const s = servers.find(x => x.id === m[1]); return s ? (s.key || s.id) : m[1]; };
-export const namesOf = toolNames => [...new Set(toolNames.map(n => { const m = /^mcp__(.+?)__/.exec(n); if (m) { const s = servers.find(x => x.id === m[1]); return s ? s.name : m[1]; } return n === 'WebSearch' ? 'web search' : n === 'WebFetch' ? 'web fetch' : null; }).filter(Boolean))];
+export function allowedMcpServerNames() {
+  return usable().filter(s => s.id !== BROWSER).map(s => s.rawName || s.name);
+}
+export const keyOf = toolName => {
+  if (['WebSearch', 'WebFetch', 'google_web_search', 'web_fetch', 'search_web', 'read_url_content'].includes(toolName)) return 'web';
+  const m = /^mcp__(.+?)__/.exec(toolName);
+  if (m) { const s = servers.find(x => x.id === m[1]); return s ? (s.key || s.id) : m[1]; }
+  const s = servers.find(x => toolName.startsWith(`${x.id}__`) || toolName.startsWith(`${x.rawName}__`) || (x.tools || []).includes(toolName));
+  return s ? (s.key || s.id) : null;
+};
+export const namesOf = toolNames => [...new Set(toolNames.map(n => {
+  const m = /^mcp__(.+?)__/.exec(n);
+  if (m) { const s = servers.find(x => x.id === m[1]); return s ? s.name : m[1]; }
+  if (n === 'WebSearch' || n === 'google_web_search' || n === 'search_web') return 'web search';
+  if (n === 'WebFetch' || n === 'web_fetch' || n === 'read_url_content') return 'web fetch';
+  const s = servers.find(x => n.startsWith(`${x.id}__`) || n.startsWith(`${x.rawName}__`) || (x.tools || []).includes(n));
+  return s ? s.name : null;
+}).filter(Boolean))];
 export function summary() {
   return { discoveredAt, web: cfgWeb, browser: { on: cfgBrowser, ...browserState() }, servers: servers.map(s => ({ ...s, allowed: allowed(s), denied: denied(s) })) };
 }

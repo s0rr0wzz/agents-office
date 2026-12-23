@@ -40,5 +40,8 @@ export const MCP_BY_DEPT = {
   ops:       ['pandadoc','gmail','notion'],
   fin:       ['xero','gmail','stripe','notion'],
   delivery:  ['canva','pandadoc','gmail','notion'],
+  invest:    ['notion','gmail'],
+  ic:        ['notion'],
+  exec:      ['gmail','notion'],
 };
 applyLogos({ MCP_LOGOS, MCP_BY_DEPT }); // INDUSTRY PROFILE (12 Sep 2026): a per-industry demo file brings its own tiles and wiring; no-op otherwise

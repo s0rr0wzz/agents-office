@@ -50,19 +50,24 @@ export async function fetchUsage() {
 export const loadState = dataDir => { try { return JSON.parse(fs.readFileSync(stateFile(dataDir), 'utf8')); } catch { return {}; } };
 export function saveState(dataDir, st) { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(stateFile(dataDir), JSON.stringify(st)); }
 export function windowState(st, now = Date.now()) {
-  if (!st.startedAt || now - st.startedAt >= WINDOW) return { startedAt: null, tokens: 0, runs: 0 };
-  return { startedAt: st.startedAt, tokens: st.tokens || 0, runs: st.runs || 0 };
+  if (!st.startedAt || now - st.startedAt >= WINDOW) return { startedAt: null, tokens: 0, runs: 0, byModel: {} };
+  return { startedAt: st.startedAt, tokens: st.tokens || 0, runs: st.runs || 0, byModel: { ...(st.byModel || {}) } };
 }
-/** One run's `usage` (the CLI result's fields) added to the window. Returns the new state. */
-export function record(st, usage, now = Date.now()) {
+/** One run's `usage` (the CLI result's fields) added to the shared 5h window. Returns the new state. */
+export function record(st, usage, now = Date.now(), modelKey = null) {
   const w = windowState(st, now);
   if (!w.startedAt) w.startedAt = now;
   const u = usage || {};
-  w.tokens += (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  const added = (u.input_tokens || 0) + (u.output_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+  w.tokens += added;
   w.runs += 1;
+  if (modelKey) {
+    const cur = w.byModel[modelKey] || { runs: 0, tokens: 0 };
+    w.byModel[modelKey] = { runs: cur.runs + 1, tokens: cur.tokens + added };
+  }
   return w;
 }
 export function fallback(st, now = Date.now()) {
   const w = windowState(st, now);
-  return { ok: true, source: 'office', window: { tokens: w.tokens, runs: w.runs, startedAt: w.startedAt, resetsAt: w.startedAt ? w.startedAt + WINDOW : null } };
+  return { ok: true, source: 'office', window: { tokens: w.tokens, runs: w.runs, byModel: w.byModel, startedAt: w.startedAt, resetsAt: w.startedAt ? w.startedAt + WINDOW : null } };
 }

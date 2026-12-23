@@ -15,15 +15,18 @@ export const TOKENS = {
 // the periwinkle palette and the key 'fin' (now FINANCE); Proposals + Intel moved out into
 // a new 'ops' pod (OPERATIONS) alongside Legal Review, Compliance and Internal Reporting.
 // V3.1 (5 Sep 2026, AJ): SUPPORT → EMAILS (same mint slot), new DELIVERY pod (sky) on the top axis.
-export const DEPT_KEYS = ['emails', 'sales', 'marketing', 'ops', 'fin', 'delivery'];
+export const DEPT_KEYS = ['emails', 'sales', 'marketing', 'ops', 'fin', 'delivery', 'invest', 'ic', 'exec'];
 export const DEPTS = {
-  emails:    { name: 'EMAILS',           short: 'EMAILS',  chip: '#5ADEB7', ink: '#1E9070', floor: '#E9F6EF' },
-  delivery:  { name: 'DELIVERY',         short: 'DELIVERY', chip: '#8FD3F4', ink: '#2E86AB', floor: '#E6F4FB' },
-  sales:     { name: 'SALES',            short: 'SALES',   chip: '#EADC8F', ink: '#A08A1E', floor: '#F6F1DA' },
-  marketing: { name: 'MARKETING',        short: 'MARKETING', chip: '#E69393', ink: '#C46060', floor: '#FAE9E7' },
-  fin:       { name: 'FINANCE',          short: 'FINANCE', chip: '#98A5EF', ink: '#5B66CE', floor: '#EAEDFA' },
+  emails:    { name: 'EMAILS',           short: 'EMAILS',     chip: '#5ADEB7', ink: '#1E9070', floor: '#E9F6EF' },
+  delivery:  { name: 'DELIVERY',         short: 'DELIVERY',   chip: '#8FD3F4', ink: '#2E86AB', floor: '#E6F4FB' },
+  sales:     { name: 'SALES',            short: 'SALES',      chip: '#EADC8F', ink: '#A08A1E', floor: '#F6F1DA' },
+  marketing: { name: 'MARKETING',        short: 'MARKETING',  chip: '#E69393', ink: '#C46060', floor: '#FAE9E7' },
+  fin:       { name: 'FINANCE',          short: 'FINANCE',    chip: '#98A5EF', ink: '#5B66CE', floor: '#EAEDFA' },
   ops:       { name: 'OPERATIONS',       short: 'OPERATIONS', chip: '#BFA2E3', ink: '#7449A9', floor: '#F2ECFA' },
-  brain:     { name: 'THE BRAIN',        short: 'THE BRAIN', chip: '#D1DECD', ink: '#4C7A57', floor: '#E9EFE4' },
+  invest:    { name: 'INVESTMENT',       short: 'INVESTMENT', chip: '#F2A950', ink: '#B86B11', floor: '#FDF3E4' },
+  ic:        { name: 'IC & EDA FLOW',    short: 'IC & EDA',   chip: '#38D4D4', ink: '#0E7C7B', floor: '#E4F8F8' },
+  exec:      { name: 'EXECUTIVE',        short: 'SECRETARY',  chip: '#F48FB1', ink: '#B03060', floor: '#FCEBF1' },
+  brain:     { name: 'THE BRAIN',        short: 'THE BRAIN',  chip: '#D1DECD', ink: '#4C7A57', floor: '#E9EFE4' },
 };
 
 // 35 agents (V3.4, 7 Sep 2026: every department has a lead). grid = [col,row] desk slot on the department plinth.
@@ -69,17 +72,40 @@ export const AGENTS = [
   { id: 'cass',  name: 'CLIENT ASSETS',       dept: 'delivery',  grid: [1, 2], hair: '#141414', skin: '#D9A97E' },
   { id: 'dasst', name: 'DESIGNER ASSISTANT',  dept: 'delivery',  grid: [0, 3], hair: '#552200', skin: '#F0C9A0' },
   { id: 'ona',   name: 'ONBOARDER',           dept: 'delivery',  grid: [1, 3], hair: '#0d0d0d', skin: '#9C6B43' },
+  // INVESTMENT (6) — Stock analysis, macro, valuation, technicals & portfolio risk
+  { id: 'ilead', name: 'INVESTMENT LEAD',     dept: 'invest',    lead: true,  grid: [0.5, 0], hair: '#1c1c2e', skin: '#F0C9A0' },
+  { id: 'macro', name: 'MACRO ANALYST',       dept: 'invest',    grid: [0, 1], hair: '#3b2b1d', skin: '#E8B98E' },
+  { id: 'fund',  name: 'FUNDAMENTAL ANALYST', dept: 'invest',    grid: [1, 1], hair: '#111111', skin: '#F5D5B0' },
+  { id: 'tech',  name: 'TECHNICAL ANALYST',   dept: 'invest',    grid: [0, 2], hair: '#4a2a10', skin: '#D89F70' },
+  { id: 'news',  name: 'NEWS & CATALYSTS',    dept: 'invest',    grid: [1, 2], hair: '#7a3b12', skin: '#F0C9A0' },
+  { id: 'risk',  name: 'PORTFOLIO RISK',      dept: 'invest',    grid: [0.5, 3], hair: '#20242e', skin: '#C68B59' },
+  // IC & EDA FLOW (6) — Semiconductor design, RTL/code, EDA flow & tool optimization
+  { id: 'iclead',   name: 'IC & EDA LEAD',       dept: 'ic',     lead: true,  grid: [0.5, 0], hair: '#141414', skin: '#E8B98E' },
+  { id: 'rtldev',   name: 'RTL & CODE EXPERT',   dept: 'ic',     grid: [0, 1], hair: '#2b2b2b', skin: '#F5D5B0' },
+  { id: 'flowopt',  name: 'EDA FLOW OPTIMIZER',  dept: 'ic',     grid: [1, 1], hair: '#101820', skin: '#E0A878' },
+  { id: 'toolguru', name: 'EDA TOOL SPECIALIST', dept: 'ic',     grid: [0, 2], hair: '#3d2814', skin: '#F0C9A0' },
+  { id: 'verif',    name: 'VERIF & SIGN-OFF',    dept: 'ic',     grid: [1, 2], hair: '#1b1b24', skin: '#C68B59' },
+  { id: 'icdata',   name: 'PPA ANALYTICS',       dept: 'ic',     grid: [0.5, 3], hair: '#5a3a1a', skin: '#D9A97E' },
+  // EXECUTIVE SECRETARY (5) — Time optimization, calendar blocking, daily briefs & external Muse slot
+  { id: 'xlead',    name: 'CHIEF OF STAFF',      dept: 'exec',   lead: true,  grid: [0.5, 0], hair: '#2a1a0e', skin: '#F0C9A0' },
+  { id: 'sched',    name: 'TIME BLOCKER',        dept: 'exec',   grid: [0, 1], hair: '#111111', skin: '#E8B98E' },
+  { id: 'brief',    name: 'DAILY BRIEFER',       dept: 'exec',   grid: [1, 1], hair: '#4a2a10', skin: '#F5D5B0' },
+  { id: 'focus',    name: 'FOCUS OPTIMIZER',     dept: 'exec',   grid: [0, 2], hair: '#20242e', skin: '#D89F70' },
+  { id: 'muse',     name: 'MUSE',                dept: 'exec',   grid: [1, 2], hair: '#552200', skin: '#F0C9A0' },
 ];
 
-// Plinth placement in world XZ. Brain central; departments well separated (AJ: not too close at zoom-out).
+// Plinth placement in world XZ. Brain central; 9 pods arranged symmetrically around it with zero overlap.
 export const LAYOUT = {
   brain:     { pos: [0, 0],     w: 16, d: 16 },
-  emails:    { pos: [-30, -23], w: 20, d: 26 },
-  delivery:  { pos: [0, -48],   w: 20, d: 30 },   // 6th pod mirrors ops on the top axis
-  sales:     { pos: [30, -23],  w: 20, d: 30 },
-  marketing: { pos: [-30, 23],  w: 20, d: 30 },
-  fin:       { pos: [30, 23],   w: 20, d: 26 },
-  ops:       { pos: [0, 48],    w: 20, d: 30 },   // the 5th pod fills the empty bottom-left gap
+  delivery:  { pos: [0, -56],   w: 20, d: 30 },
+  sales:     { pos: [36, -44],  w: 20, d: 30 },
+  ic:        { pos: [62, -6],   w: 20, d: 30 },
+  fin:       { pos: [48, 32],   w: 20, d: 26 },
+  ops:       { pos: [14, 58],   w: 20, d: 30 },
+  marketing: { pos: [-24, 54],  w: 20, d: 30 },
+  invest:    { pos: [-58, 22],  w: 20, d: 30 },
+  exec:      { pos: [-58, -18], w: 20, d: 26 },
+  emails:    { pos: [-32, -46], w: 20, d: 26 },
 };
 
 // Department billboard metrics (v1 rule #5: live metrics float above each dept,
@@ -91,11 +117,14 @@ export const BILLBOARDS = {
               { id: 'callhrs',   label: 'CALL HRS ROUTED',  val: 9.5, fmt: v => v.toFixed(1) + 'h', step: 0.4 }],
   marketing: [{ id: 'adspend',   label: 'AD SPEND TODAY',   val: 684, fmt: v => '$' + Math.round(v).toLocaleString('en-NZ'), step: 12 }],
   ops:       [{ id: 'proposals', label: 'PROPOSALS SENT',   val: 6 }],
-  fin:       [{ id: 'invoices',  label: 'INVOICES ISSUED', val: 23 }],
+  fin:       [{ id: 'invoices',  label: 'INVOICES ISSUED',  val: 23 }],
+  invest:    [{ id: 'tickers',   label: 'TICKERS TRACKED',  val: 18 }],
+  ic:        [{ id: 'runs',      label: 'EDA RUNS TUNED',   val: 12 }],
+  exec:      [{ id: 'hrsSaved',  label: 'HRS PROTECTED',    val: 14.5, fmt: v => v.toFixed(1) + 'h', step: 0.5 }],
   brain:     [{ id: 'notes',     label: 'NOTES INDEXED',    val: 1204, fmt: v => Math.round(v).toLocaleString('en-NZ') }],
 };
 
-// Approval asks (agent requests → AJ decides; v1 flavour).
+// Approval asks (agent requests → owner decides; v1 flavour).
 // Per-agent first so the ask matches who's asking; dept pool is the fallback.
 export const APPROVAL_ASKS = {
   emails:    ['Send the price-increase notice to 120 clients — draft attached', 'Reply to the contractor dispute thread — draft attached'],
@@ -104,6 +133,9 @@ export const APPROVAL_ASKS = {
   marketing: ['Launch 4 Meta ad variants — $120/day budget', 'Publish reel “cold call maths” to Instagram'],
   ops:       ['Send proposal PDF to Ridgeline Property Group', 'Sign off the amended MSA for Kea Logistics — 2 clauses flagged'],
   fin:       ['Invoice #218 doesn’t match the contract — hold for review?', 'Write off $180 of unmatched card fees'],
+  invest:    ['Rebalance watchlist allocation — trim 5% overweight position?', 'Publish weekly investment committee memo to Brain'],
+  ic:        ['Merge RTL-to-GDSII flow script v4 (+14% faster runtime) into main?', 'Approve ECO timing fix for top-level clock skew'],
+  exec:      ['Decline 2 low-priority meetings to protect tomorrow 9–12 Deep Work?', 'Send morning priority brief & reschedule overlapping 1:1'],
 };
 export const APPROVAL_BY_AGENT = {
   cmail: 'Send the price-increase notice to 120 clients — draft attached',
@@ -162,6 +194,24 @@ export const WORKLINES = {
     '▸ invoice #218 vs contract — rate variance flagged',
     '▸ invoice issued — Summit HVAC $840',
     '▸ reminder 2/3 sent — Alpine Freight',
+  ],
+  invest: [
+    '▸ valuation DCF + P/E pass — watchlist top 5',
+    '▸ macro scan: rates, FX & sector rotation',
+    '▸ technical levels: RSI, volume & breakout watch',
+    '▸ portfolio risk check: max position <= 15%',
+  ],
+  ic: [
+    '▸ EDA flow tune: Fusion Compiler PPA +6.4%',
+    '▸ RTL lint & CDC clean — 0 critical violations',
+    '▸ PrimeTime STA sign-off: WNS 0.00ns · TNS 0.00',
+    '▸ Tcl/Python flow automation: runtime -18%',
+  ],
+  exec: [
+    '▸ protected 3h Deep Work block — 09:00–12:00',
+    '▸ morning brief ready: top 3 priorities locked',
+    '▸ rescheduled 2 fragmented meetings → batch slot',
+    '▸ Muse synced creative ideas & executive notes',
   ],
   brain: [
     '▸ indexing vault — 1,204 notes',

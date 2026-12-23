@@ -37,12 +37,25 @@ await step('build: graph has linked notes', async () => {
 });
 
 /* ---------- 1b. the roster + the connector parser ---------- */
-await step('roster: office.agents.json validates', async () => {
+await step('roster: office.agents.json validates (52 agents, 9 leads on Neon)', async () => {
   const { loadRoster } = await import('./roster.mjs');
   const r = loadRoster();
-  if (r.agents.length !== 35) throw new Error('agents: ' + r.agents.length);
+  if (r.agents.length !== 52) throw new Error('agents: ' + r.agents.length);
   if (r.problems.length) throw new Error(r.problems.join(' | '));
-  return `35 agents · ${r.customised} customised${r.files.length ? ' · ' + r.files.join(' + ') : ''}`;
+  const leads = r.agents.filter(a => a.lead);
+  if (leads.length !== 9 || leads.some(a => a.model !== 'neon')) throw new Error('leads must all be neon: ' + leads.map(a => a.id + ':' + a.model).join(','));
+  return `52 agents · 9 leads on Neon · ${r.customised} customised${r.files.length ? ' · ' + r.files.join(' + ') : ''}`;
+});
+await step('roster: external agents (CLI/HTTP like Muse) validate and plug in', async () => {
+  const { validate } = await import('./roster.mjs');
+  const r = validate({ agents: [
+    { id: 'muse', department: 'exec', external: true, adapter: { type: 'cli', command: 'muse', args: ['-p', '{{prompt}}'] } },
+    { id: 'quantx', department: 'invest', external: true, name: 'QUANT X', adapter: { type: 'http', url: 'http://localhost:8080/agent' } },
+  ] });
+  if (r.problems.length) throw new Error(r.problems.join(' | '));
+  const m = r.agents.find(a => a.id === 'muse'), q = r.agents.find(a => a.id === 'quantx');
+  if (!m?.adapter || m.adapter.command !== 'muse' || !q?.adapter || q.department !== 'invest') throw new Error('external agents did not register');
+  return 'muse CLI adapter · new external agent quantx→invest HTTP adapter';
 });
 await step('roster: bad edits are refused, not applied', async () => {
   const { validate } = await import('./roster.mjs');
@@ -118,13 +131,15 @@ await step('interview: the lead asks five questions, then writes briefs + a skil
   fs.rmSync(tmp, { recursive: true, force: true });
   return `5 questions · 2 briefs merged · skill wholesale-quote→piper with template · sales set up, fin not · cancel clears`;
 });
-await step('connectors: claude mcp list parses', async () => {
+await step('connectors: claude & gemini mcp list parse', async () => {
   const m = await import('./mcp.mjs');
   const l = m.parseList('Checking MCP server health…\n\nclaude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected\nclaude.ai Meta Ads: https://mcp.facebook.com/ads - ! Needs authentication\nplaywright: npx -y @playwright/mcp@latest - ✔ Connected');
   if (l.length !== 3) throw new Error('parsed ' + l.length);
   if (l[0].id !== 'claude_ai_Gmail' || l[0].key !== 'gmail' || l[0].status !== 'connected') throw new Error('gmail: ' + JSON.stringify(l[0]));
   if (l[1].status !== 'needs-auth' || l[1].key !== 'meta') throw new Error('meta: ' + JSON.stringify(l[1]));
   if (l[2].depts.length !== 2) throw new Error('playwright depts: ' + l[2].depts);
+  const g = m.parseList('✓ gmail: https://gmail.example/mcp (http) - Connected\n✗ slack (from team-ext): npx slack-mcp (stdio) - Disconnected');
+  if (g.length !== 2 || g[0].key !== 'gmail' || g[0].status !== 'connected' || g[1].key !== 'slack' || g[1].status !== 'failed') throw new Error('gemini mcp parse: ' + JSON.stringify(g));
 });
 
 /* ---------- 1c. routines (V3.5) ---------- */
@@ -155,11 +170,11 @@ await step('routines: plain words become a schedule', async () => {
   if (w.untilText(now + 120000, now) !== 'in 2 min' || w.untilText(w.fromPicker('fri', '16:00') && nx, now) !== 'Mon 09:00') throw new Error('countdown text');
   return `${cases.length} phrasings · asks back for a missing time or day · "morning" → 08:00 flagged`;
 });
-await step('routines: outside Emails, Accounting and Sales is refused, bad ones named', async () => {
+await step('routines: outside enabled departments is refused, bad ones named', async () => {
   const rt = await import('./routines.mjs'); const { loadRoster } = await import('./roster.mjs'); const agents = loadRoster().agents;
   const bad = rt.validate({ id: 'x', dept: 'marketing', agent: 'iggy', text: 'post the reel', when: { kind: 'daily', at: '09:00' } }, agents);
   if (!bad.problems.some(p => /later release/.test(p))) throw new Error('marketing routine not refused: ' + bad.problems);
-  if (!/Emails, Accounting and Sales/.test(rt.refusal('ops'))) throw new Error('refusal sentence');
+  if (!/Investment.*IC & EDA.*Executive Secretary/.test(rt.refusal('ops'))) throw new Error('refusal sentence: ' + rt.refusal('ops'));
   const wrong = rt.validate({ dept: 'fin', agent: 'ghost', text: 'x', when: { kind: 'weekly', days: [] } }, agents);
   if (!wrong.problems.some(p => /no agent/.test(p)) || !wrong.problems.some(p => /not complete/.test(p))) throw new Error('unknown agent / incomplete schedule not named: ' + wrong.problems);
   const cross = rt.validate({ dept: 'fin', agent: 'lexi', text: 'x', when: { kind: 'daily', at: '09:00' } }, agents);
@@ -192,28 +207,26 @@ await step('routines: due fires once, a missed run catches up marked LATE, then 
 });
 
 /* ---------- 1d. models + the usage gauge (V3.6) ---------- */
-await step('models: three names + five effort levels, one precedence, the right CLI flags', async () => {
+await step('models: Helium default, Neon for leads/plan, Hydrogen & Carbon available', async () => {
   const m = await import('./src/models.js');
-  if (JSON.stringify(m.MODEL_KEYS) !== '["sonnet","opus","fable"]' || m.DEFAULT_MODEL !== 'sonnet') throw new Error('keys/default');
-  if (m.normModel('Opus') !== 'opus' || m.normModel('claude-sonnet-5') !== 'sonnet' || m.normModel('haiku') !== null || m.normModel('') !== null) throw new Error('normModel');
-  const p = (o) => m.modelFor(o); 
-  if (p({}).model !== 'sonnet' || p({}).from !== 'office') throw new Error('empty → office sonnet');
-  if (p({ office: 'opus' }).model !== 'opus' || p({ agent: 'fable', office: 'opus' }).from !== 'agent' || p({ routine: 'opus', agent: 'fable' }).model !== 'opus' || p({ task: 'sonnet', routine: 'opus', agent: 'fable', office: 'opus' }).from !== 'task') throw new Error('precedence');
-  if (p({ task: 'haiku', office: 'opus' }).model !== 'opus') throw new Error('an unknown task model must fall through');
-  if (m.modelArgs('sonnet').join(' ') !== '--model sonnet' || m.modelArgs('opus').join(' ') !== '--model opus --effort high' || m.modelArgs('fable').join(' ') !== '--model fable' || m.modelArgs('nonsense').join(' ') !== '--model sonnet') throw new Error('args: ' + m.modelArgs('opus').join(' '));
-  // V3.6.1 effort: five CLI levels, AUTO = the model's own, same precedence then the model
+  if (JSON.stringify(m.MODEL_KEYS) !== '["helium","neon","hydrogen","carbon"]' || m.DEFAULT_MODEL !== 'helium' || m.PLAN_MODEL !== 'neon') throw new Error('keys/default');
+  if (m.normModel('Neon') !== 'neon' || m.normModel('gemini-helium-medium') !== 'helium' || m.normModel('gemini-4-hydrogen-low') !== 'hydrogen' || m.normModel('haiku') !== null || m.normModel('') !== null) throw new Error('normModel');
+  const p = (o) => m.modelFor(o);
+  if (p({}).model !== 'helium' || p({}).from !== 'office') throw new Error('empty → office helium');
+  if (p({ office: 'neon' }).model !== 'neon' || p({ agent: 'hydrogen', office: 'neon' }).from !== 'agent' || p({ routine: 'neon', agent: 'hydrogen' }).model !== 'neon' || p({ task: 'helium', routine: 'neon', agent: 'hydrogen', office: 'neon' }).from !== 'task') throw new Error('precedence');
+  if (p({ task: 'haiku', office: 'neon' }).model !== 'neon') throw new Error('an unknown task model must fall through');
+  if (m.modelArgs('helium').join(' ') !== '--model gemini-helium-medium' || m.modelArgs('neon').join(' ') !== '--model gemini-4-neon-high' || m.modelArgs('helium', 'high').join(' ') !== '--model gemini-helium-high' || m.modelArgs('nonsense').join(' ') !== '--model gemini-helium-medium') throw new Error('args: ' + m.modelArgs('neon').join(' '));
   if (m.normEffort('Extra high') !== 'xhigh' || m.normEffort('auto') !== null || m.normEffort('turbo') !== null || m.normEffort('MAX') !== 'max') throw new Error('normEffort');
   const e = (o) => m.effortFor(o);
-  if (e({ model: 'opus' }).effort !== 'high' || e({ model: 'opus' }).from !== 'model' || e({ model: 'sonnet' }).effort !== null) throw new Error('effort falls through to the model');
-  if (e({ office: 'low', model: 'opus' }).effort !== 'low' || e({ agent: 'max', office: 'low' }).from !== 'agent' || e({ routine: 'medium', agent: 'max' }).effort !== 'medium' || e({ task: 'xhigh', routine: 'medium', agent: 'max', office: 'low' }).from !== 'task') throw new Error('effort precedence');
-  if (m.modelArgs('sonnet', 'max').join(' ') !== '--model sonnet --effort max' || m.modelArgs('opus', 'low').join(' ') !== '--model opus --effort low' || m.modelArgs('opus', 'nonsense').join(' ') !== '--model opus --effort high') throw new Error('effort args');
+  if (e({ model: 'neon' }).effort !== 'high' || e({ model: 'neon' }).from !== 'model' || e({ model: 'helium' }).effort !== null) throw new Error('effort falls through to the model');
+  if (e({ office: 'low', model: 'neon' }).effort !== 'low' || e({ agent: 'max', office: 'low' }).from !== 'agent' || e({ routine: 'medium', agent: 'max' }).effort !== 'medium' || e({ task: 'xhigh', routine: 'medium', agent: 'max', office: 'low' }).from !== 'task') throw new Error('effort precedence');
   const { validate } = await import('./roster.mjs');
-  const r = validate({ agents: [{ id: 'invo', model: 'OPUS', effort: 'High' }, { id: 'lexi', model: 'haiku', effort: 'turbo' }] });
-  if (r.agents.find(a => a.id === 'invo').model !== 'opus' || r.agents.find(a => a.id === 'lexi').model !== '' || !r.problems.some(x => /sonnet, opus or fable/.test(x))) throw new Error('roster model field');
+  const r = validate({ agents: [{ id: 'invo', model: 'NEON', effort: 'High' }, { id: 'lexi', model: 'haiku', effort: 'turbo' }] });
+  if (r.agents.find(a => a.id === 'invo').model !== 'neon' || r.agents.find(a => a.id === 'lexi').model !== '' || !r.problems.some(x => /helium, neon, hydrogen, carbon/.test(x))) throw new Error('roster model field');
   if (r.agents.find(a => a.id === 'invo').effort !== 'high' || r.agents.find(a => a.id === 'lexi').effort !== '' || !r.problems.some(x => /low, medium, high, xhigh or max/.test(x))) throw new Error('roster effort field');
   const rt = await import('./routines.mjs'); const { loadRoster } = await import('./roster.mjs');
-  const v = rt.validate({ dept: 'fin', agent: 'invo', text: 'x', when: { kind: 'daily', at: '09:00' }, model: 'Fable', effort: 'xhigh' }, loadRoster().agents); if (v.problems.length || v.routine.model !== 'fable' || v.routine.effort !== 'xhigh') throw new Error('routine model/effort field');
-  return 'sonnet · opus (effort high) · fable · task > routine > agent > office · roster and routines refuse anything else';
+  const v = rt.validate({ dept: 'fin', agent: 'invo', text: 'x', when: { kind: 'daily', at: '09:00' }, model: 'Helium', effort: 'xhigh' }, loadRoster().agents); if (v.problems.length || v.routine.model !== 'helium' || v.routine.effort !== 'xhigh') throw new Error('routine model/effort field');
+  return 'helium default · neon (effort high) for leads/plan · hydrogen · carbon last';
 });
 await step('usage: the gauge parses Claude\'s answer and the office\'s own count sits underneath', async () => {
   const u = await import('./usage.mjs');
@@ -296,8 +309,8 @@ await step('calendar: a routine can start on a date, and projects forward day by
   const v = validate({ id: 'oct', dept: 'emails', agent: 'elead', title: 'x', text: 'x', when: { kind: 'weekdays', at: '08:00', start: '2026-10-05' } }, loadRoster().agents); if (v.problems.length || v.routine.when.start !== '2026-10-05') throw new Error('routine start lost: ' + v.problems.join(' | '));
   return 'start date honoured · past start ignored · 3 Mondays projected · described "from 5 Jan" · picker + routines carry start';
 });
-await step('config: browser and teams default on, max 4', async () => {
-  const c = loadConfig(); if (c.tools.browser !== true || c.teams.enabled !== true || c.teams.max !== 4) throw new Error(JSON.stringify({ tools: c.tools, teams: c.teams }));
+await step('config: Antigravity (Gemini) provider, teams default on, max 4', async () => {
+  const c = loadConfig(); if (c.provider !== 'agy' || c.teams.enabled !== true || c.teams.max !== 4) throw new Error(JSON.stringify({ provider: c.provider, tools: c.tools, teams: c.teams }));
 });
 
 /* ---------- 2. offline smoke (Playwright) ---------- */
@@ -313,10 +326,10 @@ else {
     const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 120)); });
     await page.goto('file://' + path.join(ROOT, 'dist', 'command-centre-v2.html') + '?s=check'); await page.waitForTimeout(3000);
     await step('smoke: loads without page errors', async () => { if (errors.length) throw new Error(errors[0]); });
-    await step('smoke: 35 agents at their desks', async () => { const n = await page.evaluate(() => Object.keys(window.CC.R).length); if (n !== 35) throw new Error('agents: ' + n); return n + ' agents'; });
-    await step('smoke: six department cards + the Brain tag', async () => {
+    await step('smoke: 52 agents at their desks', async () => { const n = await page.evaluate(() => Object.keys(window.CC.R).length); if (n !== 52) throw new Error('agents: ' + n); return n + ' agents'; });
+    await step('smoke: nine department cards + the Brain tag', async () => {
       const t = await page.evaluate(() => [...document.querySelectorAll('.badge .b-name')].map(e => e.textContent.trim()));
-      for (const k of ['EMAILS', 'SALES', 'MARKETING', 'OPERATIONS', 'FINANCE', 'DELIVERY', 'THE BRAIN']) if (!t.some(x => x.startsWith(k))) throw new Error('missing card ' + k);
+      for (const k of ['EMAILS', 'SALES', 'MARKETING', 'OPERATIONS', 'FINANCE', 'DELIVERY', 'INVESTMENT', 'IC & EDA', 'SECRETARY', 'THE BRAIN']) if (!t.some(x => x.startsWith(k))) throw new Error('missing card ' + k);
     });
     await step('smoke: task panel has rows and counts', async () => {
       const n = await page.evaluate(() => document.querySelectorAll('.tp-row').length); if (n < 10) throw new Error('rows: ' + n);
@@ -325,7 +338,8 @@ else {
     });
     await step('smoke: command bar adds a task in demo mode', async () => {
       await page.click('.tp-dd'); await page.click('.tp-menu button[data-k="marketing"]');
-      await page.fill('.tp-in', 'cut a 15 second teaser from the demo reel'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+      await page.fill('.tp-in', 'cut a 15 second teaser from the demo reel'); await page.keyboard.press('Enter');
+      await page.waitForFunction(() => [...document.querySelectorAll('.tp-row .tp-t')].some(e => /teaser/i.test(e.textContent)), null, { timeout: 4000 }).catch(() => {});
       const hint = await page.evaluate(() => document.querySelector('.tp-hint').textContent); if (!/Added/.test(hint)) throw new Error('hint: ' + hint);
       const row = await page.evaluate(() => [...document.querySelectorAll('.tp-row .tp-t')].some(e => /teaser/i.test(e.textContent))); if (!row) throw new Error('row not in the feed');
       return hint.trim().slice(0, 60);
@@ -369,7 +383,7 @@ else {
       await page.fill('.tp-in', 'every day at 9am post the reel'); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
       const no = await page.evaluate(() => document.querySelector('.tp-hint').textContent); if (!/later release/.test(no)) throw new Error('marketing not refused: ' + no);
       const still = await page.evaluate(() => window.CC.routines().length); if (still !== 1) throw new Error('a refused routine was added');
-      const opts = await page.evaluate(() => [...document.querySelectorAll('.tp-model option')].map(o => o.value).join(',') + '|' + document.querySelector('.tp-model').value); if (opts !== 'sonnet,opus,fable|sonnet') throw new Error('model menu: ' + opts);
+      const opts = await page.evaluate(() => [...document.querySelectorAll('.tp-model option')].map(o => o.value).join(',') + '|' + document.querySelector('.tp-model').value); if (opts !== 'helium,neon,hydrogen,carbon|helium') throw new Error('model menu: ' + opts);
       const eff = await page.evaluate(() => [...document.querySelectorAll('.tp-effort option')].map(o => o.value).join(',') + '|' + document.querySelector('.tp-effort').value); if (eff !== ',low,medium,high,xhigh,max|') throw new Error('effort menu: ' + eff);
       // V3.7: the box grows with the text, and the big editor mirrors it both ways
       await page.fill('.tp-in', 'line one\nline two\nline three'); await page.evaluate(() => document.querySelector('.tp-in').dispatchEvent(new Event('input', { bubbles: true }))); await page.waitForTimeout(200);
@@ -466,9 +480,9 @@ else {
       const c = m.servers.filter(s => s.status === 'connected').length;
       return `${m.servers.length} servers · ${c} connected · agents get tools: ${m.tools ? 'yes' : 'no (API backend)'}${m.web ? ' + web' : ''}`;
     });
-    await step('server: /api/health carries the roster', async () => { if (!Array.isArray(up.agents) || up.agents.length !== 35) throw new Error('agents: ' + (up.agents && up.agents.length)); if (!up.agents[0].does) throw new Error('no job description'); });
-    await step('server: the office default is Sonnet and /api/usage always answers', async () => {
-      if (up.model !== 'sonnet' || JSON.stringify(up.models) !== '["sonnet","opus","fable"]') throw new Error('health model: ' + up.model);
+    await step('server: /api/health carries the roster', async () => { if (!Array.isArray(up.agents) || up.agents.length !== 52) throw new Error('agents: ' + (up.agents && up.agents.length)); if (!up.agents[0].does) throw new Error('no job description'); });
+    await step('server: the office default is Helium (Gemini via agy) and /api/usage always answers', async () => {
+      if (up.backend !== 'agy-cli' || up.model !== 'helium' || JSON.stringify(up.models) !== '["helium","neon","hydrogen","carbon"]') throw new Error('health model: ' + up.backend + '/' + up.model);
       if (up.effort !== '' || JSON.stringify(up.efforts) !== '["low","medium","high","xhigh","max"]') throw new Error('health effort: ' + up.effort);
       const r = await fetch(base + '/api/usage'); if (r.status !== 200) throw new Error('status ' + r.status); const u = await r.json();
       if (!u.ok || !['claude', 'office'].includes(u.source)) throw new Error(JSON.stringify(u).slice(0, 120));
@@ -477,7 +491,10 @@ else {
     await step('server: /api/skills lists the skills and who has them', async () => {
       const s = await (await fetch(base + '/api/skills')).json(); if (!s.count || !Array.isArray(s.skills)) throw new Error('no skills');
       const piper = up.agents.find(a => a.id === 'piper'); if (!piper.skills?.includes('proposal')) throw new Error('health roster has no skills on piper');
-      return `${s.count} skills · piper: ${piper.skills.join(', ')}`;
+      const ilead = up.agents.find(a => a.id === 'ilead'); if (!ilead.skills?.includes('stock-analysis')) throw new Error('stock-analysis missing on ilead');
+      const iclead = up.agents.find(a => a.id === 'iclead'); if (!iclead.skills?.includes('eda-flow-optimization')) throw new Error('eda-flow-optimization missing on iclead');
+      const xlead = up.agents.find(a => a.id === 'xlead'); if (!xlead.skills?.includes('executive-time-optimization')) throw new Error('executive-time-optimization missing on xlead');
+      return `${s.count} skills · piper: ${piper.skills.join(', ')} · invest/ic/exec bound`;
     });
     await step('server: the lead offers the interview when a department is not set up', async () => {
       const lead = up.agents.find(a => a.id === 'lexi'); if (lead.interviewer !== true) throw new Error('lexi is not the interviewer');
@@ -486,7 +503,7 @@ else {
       return `sales set up: ${up.setup.sales} · lessons dir ${path.basename(r.dir)}`;
     });
     await step('server: /api/routines lists the timetable and names the departments', async () => {
-      const r = await (await fetch(base + '/api/routines')).json(); if (!Array.isArray(r.routines) || JSON.stringify(r.depts) !== '["emails","fin","sales"]') throw new Error(JSON.stringify(r).slice(0, 120));
+      const r = await (await fetch(base + '/api/routines')).json(); if (!Array.isArray(r.routines) || JSON.stringify(r.depts) !== '["emails","fin","sales","invest","ic","exec"]') throw new Error(JSON.stringify(r).slice(0, 120));
       if (typeof up.routines?.count !== 'number') throw new Error('health has no routines');
       return `${r.routines.length} routines${r.routines.length ? ' · next ' + (r.routines.filter(x => x.nextAt).sort((a, b) => a.nextAt - b.nextAt)[0]?.title || '—') : ''} · ${path.basename(path.dirname(r.path))}/${path.basename(r.path)}`;
     });
@@ -499,12 +516,10 @@ else {
       const m = await n.json(); if (n.status !== 400 || !m.noSchedule) throw new Error('no schedule not named: ' + JSON.stringify(m));
       return j.error;
     });
-    await step('server: /api/health says teams and the browser are on; the bar has the Chrome tile', async () => {
+    await step('server: /api/health says teams are on and tools enabled on gemini-cli', async () => {
       if (!up.teams || up.teams.enabled !== true || up.teams.max !== 4) throw new Error('health.teams: ' + JSON.stringify(up.teams));
-      if (!up.browser || up.browser.on !== true) throw new Error('health.browser: ' + JSON.stringify(up.browser));
-      const m = await (await fetch(base + '/api/mcp')).json();
-      const c = m.servers.find(s => s.id === 'claude-in-chrome'); if (!c || c.key !== 'chrome' || !Array.isArray(c.depts) || c.depts.length !== 6) throw new Error('chrome not in /api/mcp: ' + JSON.stringify(c));
-      return `teams on (max ${up.teams.max}) · Chrome ${c.status}${up.browser.device ? ' · ' + up.browser.device : ''} · wired to every pod`;
+      if (up.tools !== true) throw new Error('health.tools: ' + up.tools);
+      return `teams on (max ${up.teams.max}) · backend ${up.backend} · browser ${up.browser?.on ? 'on' : 'off'}`;
     });
     await step('server: a task scheduled for a time that has passed is refused', async () => { // V3.2.1
       const r = await fetch(base + '/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ dept: 'sales', text: 'call the leads', at: Date.now() - 3600000 }) });

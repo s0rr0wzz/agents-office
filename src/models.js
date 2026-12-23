@@ -7,12 +7,14 @@
 // names them; AUTO (empty) = the model's own default (Opus runs at high). Same four places, same
 // precedence as the model, then the model's own.
 export const MODELS = {
-  sonnet: { key: 'sonnet', name: 'Sonnet', flag: 'sonnet', id: 'claude-sonnet-5' },
-  opus:   { key: 'opus',   name: 'Opus',   flag: 'opus',   id: 'claude-opus-5', effort: 'high' },
-  fable:  { key: 'fable',  name: 'Fable',  flag: 'fable',  id: 'claude-fable-5-1' },
+  helium:   { key: 'helium',   name: 'Helium',   base: 'gemini-helium',     efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium', flag: 'gemini-helium-medium',     geminiFlag: 'gemini-3.5-flash',      id: 'gemini-helium-medium' },
+  neon:     { key: 'neon',     name: 'Neon',     base: 'gemini-4-neon',     efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',   flag: 'gemini-4-neon-high',       geminiFlag: 'gemini-2.5-pro',        id: 'gemini-4-neon-high', effort: 'high' },
+  hydrogen: { key: 'hydrogen', name: 'Hydrogen', base: 'gemini-4-hydrogen', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium', flag: 'gemini-4-hydrogen-medium', geminiFlag: 'gemini-3.1-flash-lite', id: 'gemini-4-hydrogen-medium' },
+  carbon:   { key: 'carbon',   name: 'Carbon',   base: 'gemini-4-carbon',   efforts: ['low', 'medium', 'high'],          defaultEffort: 'medium', flag: 'gemini-4-carbon-medium',   geminiFlag: 'gemini-3.5-flash',      id: 'gemini-4-carbon-medium' },
 };
-export const MODEL_KEYS = ['sonnet', 'opus', 'fable'];
-export const DEFAULT_MODEL = 'sonnet';
+export const MODEL_KEYS = ['helium', 'neon', 'hydrogen', 'carbon'];
+export const DEFAULT_MODEL = 'helium';
+export const PLAN_MODEL = 'neon';
 export const FROM_TEXT = { task: 'this task', routine: 'this routine', agent: 'this agent', office: 'office default', model: 'the model\'s own' };
 export const EFFORT_KEYS = ['low', 'medium', 'high', 'xhigh', 'max'];
 export const EFFORT_NAME = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'X-high', max: 'Max' };
@@ -37,7 +39,7 @@ export function effortFor({ task, routine, agent, office, model } = {}) {
   return { effort: m.effort || null, from: 'model' };
 }
 
-/** "opus" · "Opus" · "claude-opus-5" → "opus"; anything else → null. */
+/** "neon" · "Carbon" · "gemini-4-neon-high" → "neon" / "carbon"; anything else → null. */
 export function normModel(s) {
   const t = String(s || '').toLowerCase().trim();
   if (!t) return null;
@@ -55,9 +57,16 @@ export function modelFor({ task, routine, agent, office } = {}) {
   return { model: normModel(office) || DEFAULT_MODEL, from: 'office' };
 }
 
-/** The CLI flags for a model key (+ an explicit effort level, else the model's own). */
-export function modelArgs(key, effort) {
+/** The CLI flags for a model key (+ optional effort level). */
+export function modelArgs(key, effort, provider = 'agy') {
   const m = MODELS[normModel(key)] || MODELS[DEFAULT_MODEL];
+  if (provider === 'agy') {
+    let e = normEffort(effort) || m.defaultEffort;
+    if (e === 'max') e = m.efforts[m.efforts.length - 1];
+    if (!m.efforts.includes(e)) e = m.efforts[m.efforts.length - 1];
+    return ['--model', `${m.base}-${e}`];
+  }
+  if (provider === 'gemini') return ['-m', m.geminiFlag || m.flag];
   const a = ['--model', m.flag];
   const e = normEffort(effort) || m.effort;
   if (e) a.push('--effort', e);
