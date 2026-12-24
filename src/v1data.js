@@ -901,6 +901,15 @@ export const V1 = [
   greeting:`Chào bạn! Tôi phân tích dữ liệu QoR/PPA, so sánh hiệu năng giữa các nhánh flow/phiên bản tool và tìm điểm nghẽn runtime/memory từ log.`,
   chat:[], fallback:[`Gửi bảng QoR hoặc log runtime để tôi so sánh và chỉ ra điểm nghẽn lớn nhất.`],
   chips:['So sánh bảng QoR/PPA','Phân tích bottleneck runtime'] },
+{ id:'doclib', name:'DRIVE DOCS', dept:'ic', desk:[3,9], sit:[3,10], hair:'#2a1a0e', shirt:'#22d3ee',
+  role:'Drive Document Librarian & Fast Reader',
+  tagline:'Reads documents from Google Drive folder "Tài Liệu" via a local SQLite FTS5 incremental cache — parses each PDF/doc once (0 AI tokens) and injects only the top BM25 excerpts to cut token cost by 95%+.',
+  tasks:['Indexing new PDFs from Drive "Tài Liệu" locally','Running 0-token BM25 search across EDA user guides','Answering technical questions with exact file & page citations'],
+  ev:[{i:'📚', t:()=>`Local Drive FTS5 cache hit — answered with exact page citation (~1.5k tokens)`, p:3}],
+  stats:[['Drive Folder','Tài Liệu'],['Search','SQLite FTS5']], chartLbl:'Doc lookups — last 7 days', chart:[3,5,4,6,5,2,4],
+  greeting:`Chào bạn! Tôi là Drive Docs — chuyên gia tra cứu nhanh tài liệu trong thư mục Google Drive "Tài Liệu" (Cerebrus, CCopt, Fusion Compiler, ICC2, Innovus, DC, Tweaker, IR drop, Sign-off...). Tôi cache & đánh chỉ mục cục bộ bằng SQLite FTS5 nên không bao giờ đọc lại file cũ tốn token — cứ hỏi nội dung cần tìm kèm từ khóa là tôi trích đúng trang!`,
+  chat:[], fallback:[`Hỏi tôi bất kỳ lệnh, flag, flow hay khái niệm nào nằm trong thư mục Drive "Tài Liệu".`],
+  chips:['Có những tài liệu nào trong Drive?','Tra cứu Cerebrus outer-control flow','Tìm hướng dẫn CCopt / Fusion Compiler'] },
 
 /* ============ EXECUTIVE SECRETARY (5) ============ */
 { id:'xlead', name:'CHIEF OF STAFF', dept:'exec', desk:[0,0], sit:[0,1], hair:'#2a1a0e', shirt:'#ec4899', lead:true,

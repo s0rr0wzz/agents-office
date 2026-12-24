@@ -85,7 +85,8 @@ export const AGENTS = [
   { id: 'flowopt',  name: 'EDA FLOW OPTIMIZER',  dept: 'ic',     grid: [1, 1], hair: '#101820', skin: '#E0A878' },
   { id: 'toolguru', name: 'EDA TOOL SPECIALIST', dept: 'ic',     grid: [0, 2], hair: '#3d2814', skin: '#F0C9A0' },
   { id: 'verif',    name: 'VERIF & SIGN-OFF',    dept: 'ic',     grid: [1, 2], hair: '#1b1b24', skin: '#C68B59' },
-  { id: 'icdata',   name: 'PPA ANALYTICS',       dept: 'ic',     grid: [0.5, 3], hair: '#5a3a1a', skin: '#D9A97E' },
+  { id: 'icdata',   name: 'PPA ANALYTICS',       dept: 'ic',     grid: [0, 3], hair: '#5a3a1a', skin: '#D9A97E' },
+  { id: 'doclib',   name: 'DRIVE DOCS',          dept: 'ic',     grid: [1, 3], hair: '#2a1a0e', skin: '#F0C9A0' },
   // EXECUTIVE SECRETARY (5) — Time optimization, calendar blocking, daily briefs & external Codex seat
   { id: 'xlead',    name: 'CHIEF OF STAFF',      dept: 'exec',   lead: true,  grid: [0.5, 0], hair: '#2a1a0e', skin: '#F0C9A0' },
   { id: 'sched',    name: 'TIME BLOCKER',        dept: 'exec',   grid: [0, 1], hair: '#111111', skin: '#E8B98E' },

@@ -1,5 +1,5 @@
 {
-  "_about": "The 52 built-in agents across 9 departments (including Investment, IC & EDA Flow, and Executive Secretary). Department leads default to Neon; specialists inherit the office default (Helium). Add or wire external agents (CLI/HTTP like Codex) in office.external-agents.json or office.agents.local.json.",
+  "_about": "The 53 built-in agents across 9 departments (including Investment, IC & EDA Flow + Drive Docs Librarian, and Executive Secretary). Department leads default to Neon; specialists inherit Helium.",
   "agents": [
     {
       "id": "elead",
@@ -571,6 +571,19 @@
         "github",
         "notion"
       ]
+    },
+    {
+      "id": "doclib",
+      "department": "ic",
+      "lead": false,
+      "name": "DRIVE DOCS",
+      "role": "Drive Document Librarian & Fast Reader",
+      "does": "Reads and searches documents in the owner's Google Drive folder \"Tài Liệu\" via a local SQLite FTS5 incremental cache — parses each PDF/doc once (0 AI tokens) and answers using only the top BM25 excerpts with exact page citations.",
+      "tools": [
+        "googledrive",
+        "notion"
+      ],
+      "brief": "Bạn là Thủ thư Tài liệu Drive chuyên đọc nhanh & tiết kiệm token tuyệt đối cho thư mục Google Drive \"Tài Liệu\". CHỈ dựa trên các đoạn trích BM25 đã được lọc sẵn trong phần GOOGLE DRIVE LIBRARY (không yêu cầu đọc toàn bộ file). Luôn trích dẫn chính xác [Thư mục/Tên file · trang X], trả lời thẳng trọng tâm, ngắn gọn, không bịa flag/lệnh/số liệu không có trong trích đoạn."
     },
     {
       "id": "xlead",

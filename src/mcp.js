@@ -34,7 +34,7 @@ export const AGENT_MCP = {
   // investment
   ilead: ['notion', 'gmail'], macro: ['notion'], fund: ['notion'], tech: ['notion'], news: ['notion', 'gmail'], risk: ['notion'],
   // ic & eda
-  iclead: ['notion'], rtldev: ['notion'], flowopt: ['notion'], toolguru: ['notion'], verif: ['notion'], icdata: ['notion'],
+  iclead: ['notion'], rtldev: ['notion'], flowopt: ['notion'], toolguru: ['notion'], verif: ['notion'], icdata: ['notion'], doclib: ['googledrive', 'notion'],
   // executive secretary
   xlead: ['gmail', 'notion'], sched: ['gmail', 'notion'], brief: ['gmail', 'notion'], focus: ['notion'], codex: ['notion', 'gmail'],
 };

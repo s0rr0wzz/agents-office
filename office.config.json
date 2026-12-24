@@ -7,5 +7,11 @@
   "planModel": "neon",
   "mcp": { "allow": [], "deny": [], "departments": {} },
   "tools": { "web": true, "browser": false },
-  "teams": { "enabled": true, "max": 4 }
+  "teams": { "enabled": true, "max": 4 },
+  "drive": {
+    "folderId": "1EBdqbYCqiZb2AyRwhBzkyVd-pfwFOdyP",
+    "folderName": "Tài Liệu",
+    "maxChunks": 5,
+    "maxContextChars": 6000
+  }
 }

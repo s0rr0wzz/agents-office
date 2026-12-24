@@ -23,6 +23,7 @@ export function loadConfig() {
   c.mcp = { allow: [], deny: [], departments: {}, ...(base.mcp || {}), ...(local.mcp || {}) };
   c.tools = { web: true, browser: c.provider === 'claude', ...(base.tools || {}), ...(local.tools || {}) }; // browser = Claude in Chrome (Claude provider only)
   c.teams = { enabled: true, max: 4, ...(base.teams || {}), ...(local.teams || {}) }; // V3.2 (16 Sep): Agent Teams
+  c.drive = { folderId: '1EBdqbYCqiZb2AyRwhBzkyVd-pfwFOdyP', folderName: 'Tài Liệu', maxChunks: 5, maxContextChars: 6000, ...(base.drive || {}), ...(local.drive || {}) };
   if (process.env.AO_NAME) c.name = process.env.AO_NAME;
   if (process.env.AO_BRAIN) c.brain = process.env.AO_BRAIN;
   if (process.env.PORT) c.port = +process.env.PORT;

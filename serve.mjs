@@ -50,6 +50,7 @@ import * as onboard from './onboard.mjs';
 import * as routines from './routines.mjs';
 import * as usage from './usage.mjs';
 import * as teams from './teams.mjs';
+import * as driveDocs from './drive-docs.mjs';
 import { normModel, modelFor, modelArgs, modelId, modelName, MODEL_KEYS, DEFAULT_MODEL, PLAN_MODEL, normEffort, effortFor, effortName, EFFORT_KEYS } from './src/models.js';
 import { parseWhen, describe, valid as validWhen, untilText } from './src/when.js';
 
@@ -67,6 +68,7 @@ const RUN_TIMEOUT = Math.max(60, +cfg.timeout || 300) * 1000; // agents with too
 { const pm = normModel(cfg.planModel); cfg.planModel = pm || PLAN_MODEL; }
 { const e = normEffort(cfg.effort); if (cfg.effort && !e) console.warn(`config: effort must be low, medium, high, xhigh or max (got "${cfg.effort}") — using the model's own`); cfg.effort = e || ''; } // V3.6.1: the office's effort, empty = the model's own
 mcp.configure(cfg);
+driveDocs.configure(cfg);
 const TEAMS = teams.settings(cfg); // V3.2 (16 Sep): { enabled, max }
 const roster = loadRoster(BRAIN);
 const AGENTS = roster.agents; // id · department · lead · name · role · does · tools · brief · external · adapter
@@ -428,6 +430,17 @@ const pickFor = (task, a) => { // model + effort: four places, one precedence (t
 };
 // persist a task mid-run (a team's pieces move while the run is still going; the page polls /api/tasks)
 function persist(task) { const l = load(); const i = l.findIndex(t => t.id === task.id); if (i >= 0) { l[i] = task; save(l); } }
+async function maybeDriveContext(a, query) {
+  const wants = a.id === 'doclib' || (a.department === 'ic' && /\b(drive|tài liệu|tai lieu|user guide|cerebrus|ccopt|tweaker|icc2|innovus|fusion compiler|rak)\b/i.test(String(query || '')));
+  if (!wants) return { extra: '', usedDrive: false };
+  try {
+    const r = await driveDocs.retrieveForQuery(query);
+    return { extra: r.promptBlock, usedDrive: r.hits.length > 0 || r.matchedFiles.length > 0 };
+  } catch (e) {
+    console.warn('drive context:', e.message.slice(0, 120));
+    return { extra: '', usedDrive: false };
+  }
+}
 async function run(task, feedback, mode) { // mode: undefined (a task from the bar) · 'routine' (read-only routine) · 'draft' (routine that waits for the OK) · 'approve' (the owner ticked it)
   if (task.team && TEAMS.enabled) { // V3.2 (16 Sep): a team task — the lead plans, the desks work at once, the lead writes the final
     if (mode === 'approve') return runTeamLead(task, feedback, mode); // the outbound step after the OK is the lead's alone
@@ -438,7 +451,8 @@ async function run(task, feedback, mode) { // mode: undefined (a task from the b
   refreshSkills();
   const index = vaultIndex();
   const read = relevantNotes(index, a.department, task.title + ' ' + task.text);
-  const system = agentSystem(a, index, read);
+  const drv = await maybeDriveContext(a, task.title + ' ' + task.text);
+  const system = agentSystem(a, index, read, { extra: drv.extra });
   const routineLine = task.routine ? `\nThis is a routine (${task.when}): it runs on the office's own clock and the owner is not at the keyboard. It is now ${new Date().toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}${task.late ? `; this run is late, it was due ${new Date(task.due).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}. Do the work for now.`
     : task.dueAt ? `\nThis task was scheduled in advance for ${new Date(task.dueAt).toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} and is running now; the owner is not at the keyboard${task.late ? ' and this run is late' : ''}. Do the work for now.` : '';
   const modeLine = modeLineFor(mode, task);
@@ -447,7 +461,9 @@ async function run(task, feedback, mode) { // mode: undefined (a task from the b
   const { pick, eff } = pickFor(task, a);
   const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort, adapter: a.adapter, agentName: a.id });
   if (!text) throw new Error('AI returned nothing');
-  return { result: text, read, tools: toolKeys(tools), used: mcp.namesOf(tools), skills: skills.names(a), modelUsed: pick.model, modelFrom: pick.from, modelId: ran, effortUsed: eff.effort || '', effortFrom: eff.from };
+  const tKeys = toolKeys(tools); if (drv.usedDrive && !tKeys.includes('googledrive')) tKeys.push('googledrive');
+  const tUsed = mcp.namesOf(tools); if (drv.usedDrive && !tUsed.includes('Google Drive (FTS5 Cache)')) tUsed.push('Google Drive (FTS5 Cache)');
+  return { result: text, read, tools: tKeys, used: tUsed, skills: skills.names(a), modelUsed: pick.model, modelFrom: pick.from, modelId: ran, effortUsed: eff.effort || '', effortFrom: eff.from };
 }
 
 /* ---------- V3.2 (16 Sep) Agent Teams: the lead plans, the desks work at once, the lead writes the final ---------- */
@@ -475,7 +491,8 @@ async function runTeam(task, mode) {
     piece.state = 'doing'; piece.startedAt = Date.now(); persist(task);
     try {
       const read = relevantNotes(index, dept, piece.title + ' ' + piece.text, 3);
-      const system = agentSystem(a, index, read, { extra: teams.teamSection({ me: a, lead, pieces: task.team.pieces, nameOf }), words: 220 });
+      const drv = await maybeDriveContext(a, piece.title + ' ' + piece.text);
+      const system = agentSystem(a, index, read, { extra: teams.teamSection({ me: a, lead, pieces: task.team.pieces, nameOf }) + (drv.extra ? '\n\n' + drv.extra : ''), words: 220 });
       const user = `Task (the whole request, for context): ${task.title}\nOwner's request: ${task.text}\n\nYOUR PIECE: ${piece.title}\n${piece.text}` + routineLineFor(task) + (mode === 'draft' ? modeLineFor('draft', task) : '');
       const { pick, eff } = pickFor(task, a);
       const { text, tools, modelId: ran } = await askX(system, user, { model: pick.model, effort: eff.effort, adapter: a.adapter, agentName: a.id });
@@ -519,13 +536,16 @@ async function chat(agentId, text, history) {
   const index = vaultIndex();
   const read = relevantNotes(index, a.department, text, 3);
   const mine = load().filter(t => t.agent === agentId).slice(-6).map(t => `- [${t.state}] ${t.title}`).join('\n');
+  const drv = await maybeDriveContext(a, text);
   const system = `You are ${a.name}, ${a.role || 'an agent'}, in the ${d.name} department of ${cfg.name}. ${a.does}\n${agentBrief(a)}` +
-    'You are talking to the owner. Answer as this agent, in first person, briefly (under 120 words unless asked for detail), plainly, no hype. ' +
+    'You are talking to the owner. Answer as this agent, in first person, briefly (under 180 words unless asked for detail), plainly, no hype. ' +
     'Use the company notes; say when something is not in them. If the owner asks you to look something up, use your tools. Nothing outbound is sent without the owner\'s explicit say-so.\n\n' +
-    `${mcp.promptText(a.tools)}\n\nCOMPANY NOTES\n${businessContext(index)}\n\nRELEVANT NOTES\n${contextText(index, read)}\n\nYOUR RECENT TASKS\n${mine || '—'}`;
+    `${mcp.promptText(a.tools)}` + (drv.extra ? `\n\n${drv.extra}` : '') + `\n\nCOMPANY NOTES\n${businessContext(index)}\n\nRELEVANT NOTES\n${contextText(index, read)}\n\nYOUR RECENT TASKS\n${mine || '—'}`;
   const convo = (history || []).slice(-8).map(m => `${m.who === 'user' ? 'Owner' : a.name}: ${m.text}`).join('\n');
   const { text: reply, tools } = await askX(system, (convo ? convo + '\n' : '') + `Owner: ${text}\n${a.name}:`, { maxTokens: 1200, model: modelFor({ agent: a.model, office: cfg.model }).model, effort: effortFor({ agent: a.effort, office: cfg.effort, model: modelFor({ agent: a.model, office: cfg.model }).model }).effort, adapter: a.adapter, agentName: a.id });
-  return { reply, read, tools: toolKeys(tools), used: mcp.namesOf(tools) };
+  const tKeys = toolKeys(tools); if (drv.usedDrive && !tKeys.includes('googledrive')) tKeys.push('googledrive');
+  const tUsed = mcp.namesOf(tools); if (drv.usedDrive && !tUsed.includes('Google Drive (FTS5 Cache)')) tUsed.push('Google Drive (FTS5 Cache)');
+  return { reply, read, tools: tKeys, used: tUsed };
 }
 
 /* ---------- routines: the office's own clock (V3.5) ---------- */
@@ -672,6 +692,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/lessons') return json(res, 200, { dir: learn.dir(BRAIN), agents: AGENTS.map(a => ({ id: a.id, name: a.name, ...learn.read(BRAIN, a.id) })).filter(x => x.rules.length || x.oneOffs.length) });
     if (url.pathname === '/api/mcp') { if (url.searchParams.get('refresh') === '1') await mcp.discover(); else await discovering; return json(res, 200, { ...mcp.summary(), tools: cliToolsOn() }); }
     if (url.pathname === '/api/brain') return json(res, 200, graph);
+    if (url.pathname === '/api/drive/status' && req.method === 'GET') return json(res, 200, { ok: true, ...driveDocs.status() });
+    if (url.pathname === '/api/drive/sync' && req.method === 'POST') return json(res, 200, { ok: true, ...(await driveDocs.syncCatalog()) });
+    if (url.pathname === '/api/drive/search' && req.method === 'GET') {
+      const q = url.searchParams.get('q') || '';
+      return json(res, 200, { ok: true, query: q, hits: driveDocs.searchLocal(q), matchedFiles: driveDocs.matchCatalogFiles(q) });
+    }
     if (url.pathname === '/api/usage') return json(res, 200, await getUsage(url.searchParams.get('refresh') === '1')); // V3.6: the plan's gauge (never a 500: unavailable is an answer)
     if (url.pathname === '/api/tasks' && req.method === 'GET') return json(res, 200, load());
     if (url.pathname === '/api/routines' && req.method === 'GET') return json(res, 200, routinesOut());

@@ -37,14 +37,14 @@ await step('build: graph has linked notes', async () => {
 });
 
 /* ---------- 1b. the roster + the connector parser ---------- */
-await step('roster: office.agents.json validates (52 agents, 9 leads on Neon)', async () => {
+await step('roster: office.agents.json validates (53 agents, 9 leads on Neon)', async () => {
   const { loadRoster } = await import('./roster.mjs');
   const r = loadRoster();
-  if (r.agents.length !== 52) throw new Error('agents: ' + r.agents.length);
+  if (r.agents.length !== 53) throw new Error('agents: ' + r.agents.length);
   if (r.problems.length) throw new Error(r.problems.join(' | '));
   const leads = r.agents.filter(a => a.lead);
   if (leads.length !== 9 || leads.some(a => a.model !== 'neon')) throw new Error('leads must all be neon: ' + leads.map(a => a.id + ':' + a.model).join(','));
-  return `52 agents · 9 leads on Neon · ${r.customised} customised${r.files.length ? ' · ' + r.files.join(' + ') : ''}`;
+  return `53 agents · 9 leads on Neon · ${r.customised} customised${r.files.length ? ' · ' + r.files.join(' + ') : ''}`;
 });
 await step('roster: external agents (CLI/HTTP like Codex) validate and plug in', async () => {
   const { validate } = await import('./roster.mjs');
@@ -326,7 +326,7 @@ else {
     const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 120)); });
     await page.goto('file://' + path.join(ROOT, 'dist', 'command-centre-v2.html') + '?s=check'); await page.waitForTimeout(3000);
     await step('smoke: loads without page errors', async () => { if (errors.length) throw new Error(errors[0]); });
-    await step('smoke: 52 agents at their desks', async () => { const n = await page.evaluate(() => Object.keys(window.CC.R).length); if (n !== 52) throw new Error('agents: ' + n); return n + ' agents'; });
+    await step('smoke: 53 agents at their desks', async () => { const n = await page.evaluate(() => Object.keys(window.CC.R).length); if (n !== 53) throw new Error('agents: ' + n); return n + ' agents'; });
     await step('smoke: nine department cards + the Brain tag', async () => {
       const t = await page.evaluate(() => [...document.querySelectorAll('.badge .b-name')].map(e => e.textContent.trim()));
       for (const k of ['EMAILS', 'SALES', 'MARKETING', 'OPERATIONS', 'FINANCE', 'DELIVERY', 'INVESTMENT', 'IC & EDA', 'SECRETARY', 'THE BRAIN']) if (!t.some(x => x.startsWith(k))) throw new Error('missing card ' + k);
@@ -480,7 +480,12 @@ else {
       const c = m.servers.filter(s => s.status === 'connected').length;
       return `${m.servers.length} servers · ${c} connected · agents get tools: ${m.tools ? 'yes' : 'no (API backend)'}${m.web ? ' + web' : ''}`;
     });
-    await step('server: /api/health carries the roster', async () => { if (!Array.isArray(up.agents) || up.agents.length !== 52) throw new Error('agents: ' + (up.agents && up.agents.length)); if (!up.agents[0].does) throw new Error('no job description'); });
+    await step('server: /api/health carries the roster', async () => { if (!Array.isArray(up.agents) || up.agents.length !== 53) throw new Error('agents: ' + (up.agents && up.agents.length)); if (!up.agents[0].does) throw new Error('no job description'); });
+    await step('server: /api/drive/status reports local FTS5 Drive cache', async () => {
+      const ds = await (await fetch(base + '/api/drive/status')).json();
+      if (!ds.ok || !ds.folderId || typeof ds.totalFiles !== 'number') throw new Error(JSON.stringify(ds));
+      return `"${ds.folderName}" · ${ds.indexedFiles}/${ds.totalFiles} indexed · ${ds.totalChunks} chunks`;
+    });
     await step('server: the office default is Helium (Gemini via agy) and /api/usage always answers', async () => {
       if (up.backend !== 'agy-cli' || up.model !== 'helium' || JSON.stringify(up.models) !== '["helium","neon","hydrogen","carbon"]') throw new Error('health model: ' + up.backend + '/' + up.model);
       if (up.effort !== '' || JSON.stringify(up.efforts) !== '["low","medium","high","xhigh","max"]') throw new Error('health effort: ' + up.effort);
