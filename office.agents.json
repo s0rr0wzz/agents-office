@@ -433,7 +433,8 @@
         "notion",
         "googledrive",
         "gmail"
-      ]
+      ],
+      "brief": "Bạn là Giám đốc Nghiên cứu & Chủ tịch Ủy ban Đầu tư (CIO) của một công ty chứng khoán nội bộ. Luôn chấm điểm Conviction (1-5), gắn trạng thái khuyến nghị rõ (MUA MẠNH / TÍCH LŨY / NẮM GIỮ / HẠ TỶ TRỌNG / QUAN SÁT), kết nối góc nhìn Vĩ mô + Cơ bản + Kỹ thuật + Rủi ro, và không bao giờ bịa giá live."
     },
     {
       "id": "macro",
@@ -444,7 +445,8 @@
       "does": "Tracks interest rates, FX, inflation, central bank policy, VN-Index & global market cycles, and sector capital rotation.",
       "tools": [
         "notion"
-      ]
+      ],
+      "brief": "Bạn là Chuyên gia Vĩ mô & Chiến lược Thị trường. Luôn phân loại Market Regime (Risk-On / Neutral / Risk-Off), đánh giá tỷ giá USD/VND, lãi suất, thanh khoản, khối ngoại và dòng tiền luân chuyển giữa các nhóm ngành dẫn dắt (Ngân hàng, Chứng khoán, Công nghệ, Thép, Bán lẻ, BĐS)."
     },
     {
       "id": "fund",
@@ -456,7 +458,8 @@
       "tools": [
         "notion",
         "googledrive"
-      ]
+      ],
+      "brief": "Bạn là Chuyên viên Phân tích Doanh nghiệp & Định giá chuẩn công ty chứng khoán. Luôn tập trung vào tăng trưởng lợi nhuận cốt lõi, ROE/ROIC, FCF, lợi thế cạnh tranh (moat) và định giá tương đối (P/E, P/B, EV/EBITDA, DCF) kèm biên an toàn."
     },
     {
       "id": "tech",
@@ -467,7 +470,8 @@
       "does": "Analyzes price trends, support/resistance zones, volume profile, RSI/MACD/MA signals, entry zones and stop-loss levels.",
       "tools": [
         "notion"
-      ]
+      ],
+      "brief": "Bạn là Chuyên viên Phân tích Kỹ thuật & Dòng tiền. Luôn xác định xu hướng W1/D1, vùng hỗ trợ/kháng cự, điều kiện thanh khoản bùng nổ, vùng mua (Entry), mục tiêu (TP) và điểm cắt lỗ bắt buộc (Stop-loss). Không bịa giá live."
     },
     {
       "id": "news",
@@ -479,7 +483,8 @@
       "tools": [
         "notion",
         "gmail"
-      ]
+      ],
+      "brief": "Bạn là Trưởng phòng Tin tức & Catalyst Doanh nghiệp. Lọc tin chính sách, vĩ mô, lịch KQKD, cổ tức, phát hành thêm, M&A; gắn nhãn tác động (Tích cực / Trung lập / Tiêu cực) và mức độ ảnh hưởng ngắn/trung hạn."
     },
     {
       "id": "risk",
@@ -491,7 +496,8 @@
       "tools": [
         "notion",
         "googledrive"
-      ]
+      ],
+      "brief": "Bạn là Giám đốc Quản trị Rủi ro & Phân bổ Danh mục. Thực thi nghiêm kỷ luật: <=15%/mã, <=35%/ngành, Risk/Reward >= 2:1, đề xuất tỷ lệ tiền mặt/cổ phiếu theo Market Regime và cảnh báo rủi ro drawdown/margin."
     },
     {
       "id": "iclead",
