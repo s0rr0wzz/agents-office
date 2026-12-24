@@ -82,7 +82,7 @@ const POOL = {
   sched: ['Protect 3-hour morning Deep Work time block', 'Batch fragmented meetings into afternoon window', 'Resolve calendar conflicts for next week'],
   brief: ['Compile Morning Executive Brief (top 3 priorities)', 'Prepare 1-page context notes for today’s calls', 'Track open follow-ups & waiting decisions'],
   focus: ['Audit weekly time leaks & low-leverage work', 'Recommend routines to automate repetitive tasks', 'Optimize daily energy rhythm & focus habits'],
-  muse:  ['Synthesize creative notes & ideas into the Brain', 'Brainstorm high-leverage personal workflow upgrades', 'Draft clear executive memo from rough thoughts'],
+  codex: ['Run Codex second-opinion review on today’s key plan', 'Draft quick personal automation script & checklist', 'Synthesize technical & executive memo into the Brain'],
 };
 
 // keywords that route a typed task to the right agent inside the chosen department
@@ -121,7 +121,7 @@ const KEYS = {
   sched: ['calendar', 'lịch', 'time-block', 'meeting', 'họp', 'deep work', 'conflict', 'timezone'],
   brief: ['brief', 'tóm tắt', 'morning', 'sáng', 'follow-up', 'deadline', 'prep'],
   focus: ['focus', 'audit', 'habit', 'thói quen', 'automate', 'routine', 'time leak', 'tối ưu thời gian'],
-  muse:  ['muse', 'idea', 'ý tưởng', 'creative', 'sáng tạo', 'brainstorm', 'external'],
+  codex: ['codex', 'openai', 'second opinion', 'phản biện', 'script', 'code', 'external', 'brainstorm'],
 };
 
 // handoff chains — one piece of work passing desk to desk (the multi-agent story)

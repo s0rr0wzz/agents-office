@@ -36,7 +36,7 @@ export const AGENT_MCP = {
   // ic & eda
   iclead: ['notion'], rtldev: ['notion'], flowopt: ['notion'], toolguru: ['notion'], verif: ['notion'], icdata: ['notion'],
   // executive secretary
-  xlead: ['gmail', 'notion'], sched: ['gmail', 'notion'], brief: ['gmail', 'notion'], focus: ['notion'], muse: ['notion', 'gmail'],
+  xlead: ['gmail', 'notion'], sched: ['gmail', 'notion'], brief: ['gmail', 'notion'], focus: ['notion'], codex: ['notion', 'gmail'],
 };
 applyAgentTools(AGENT_MCP); // INDUSTRY PROFILE (12 Sep 2026): per-industry demo file; no-op otherwise
 

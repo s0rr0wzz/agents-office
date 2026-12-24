@@ -5,7 +5,7 @@ departments: [exec]
 ---
 # Executive Time Optimization & Daily Brief
 
-Use this for daily/weekly planning, calendar time-blocking, morning/evening briefs, delegation audits, or Muse creative synthesis.
+Use this for daily/weekly planning, calendar time-blocking, morning/evening briefs, delegation audits, or Codex executive synthesis & second-opinion reviews.
 
 ## Structure
 1. **Top 3 Outcomes Today / This Week** — the 3 highest-leverage deliverables that move the needle most.

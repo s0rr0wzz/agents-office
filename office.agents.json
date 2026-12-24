@@ -1,5 +1,5 @@
 {
-  "_about": "The 52 built-in agents across 9 departments (including Investment, IC & EDA Flow, and Executive Secretary). Department leads default to Neon; specialists inherit the office default (Helium). Add external agents (CLI/HTTP/custom like Muse) in office.external-agents.json or office.agents.local.json.",
+  "_about": "The 52 built-in agents across 9 departments (including Investment, IC & EDA Flow, and Executive Secretary). Department leads default to Neon; specialists inherit the office default (Helium). Add or wire external agents (CLI/HTTP like Codex) in office.external-agents.json or office.agents.local.json.",
   "agents": [
     {
       "id": "elead",
@@ -618,12 +618,12 @@
       ]
     },
     {
-      "id": "muse",
+      "id": "codex",
       "department": "exec",
       "lead": false,
-      "name": "MUSE",
-      "role": "External Creative & Executive Assistant",
-      "does": "External-ready assistant slot (can be wired to external Muse CLI/HTTP adapter in office.external-agents.json) for creative thinking, quick synthesis, and personal workflow support.",
+      "name": "CODEX",
+      "role": "External OpenAI Codex Agent",
+      "does": "Runs via OpenAI Codex CLI (configured in office.external-agents.json) for technical synthesis, automation scripts, second-opinion reviews, and executive problem-solving.",
       "tools": [
         "notion",
         "googlecalendar",

@@ -19,15 +19,15 @@ In addition to the 6 original pods (`emails`, `sales`, `marketing`, `ops`, `fin`
 2. **IC & EDA FLOW (`ic` — 6 agents)**: Semiconductor architecture, RTL/Tcl/Python coding, EDA flow & tool optimization (`iclead` on Neon, plus `rtldev`, `flowopt`, `toolguru`, `verif`, `icdata` on Helium).
    - Brain: `brain/96-IC-EDA/` (`MOC-IC-EDA.md`, `eda-flow-playbook.md`, `toolchain-reference.md`, `coding-standards.md`)
    - Skill: `skills/eda-flow-optimization/SKILL.md`
-3. **EXECUTIVE SECRETARY (`exec` — 5 agents)**: Time optimization, Deep Work protection, daily briefs & external assistant slot (`xlead` on Neon, plus `sched`, `brief`, `focus`, `muse` on Helium).
+3. **EXECUTIVE SECRETARY (`exec` — 5 agents)**: Time optimization, Deep Work protection, daily briefs & live OpenAI Codex agent (`xlead` on Neon, `sched`/`brief`/`focus` on Helium, `codex` wired directly to OpenAI Codex CLI).
    - Brain: `brain/97-Executive/` (`MOC-Executive.md`, `time-rules.md`, `daily-rhythm.md`, `external-agents-guide.md`)
    - Skill: `skills/executive-time-optimization/SKILL.md`
 
-## 3. Plugging In External Agents (e.g. Muse CLI or HTTP Webhooks)
+## 3. Plugging In External Agents (Codex CLI or HTTP Webhooks)
 Edit [`office.external-agents.json`](office.external-agents.json) (reloaded live without restart) or `POST /api/agents/external`:
-- **CLI Adapter** (`"type": "cli"`): specify `"command"` and `"args"` (`{{prompt}}`, `{{system}}`, `{{user}}`, or stdin).
+- **CLI Adapter** (`"type": "cli"`): specify `"command"` and `"args"` (`{{prompt}}`, `{{system}}`, `{{user}}`, or stdin). `codex` is pre-wired to `codex exec --skip-git-repo-check --sandbox read-only`.
 - **HTTP Adapter** (`"type": "http"`): specify `"url"` and optional `"headers"`.
-- Bind to an existing seat (like `muse`) or add a brand-new agent with `"external": true` and a valid `"department"`.
+- Bind to an existing seat (like `codex`) or add a brand-new agent with `"external": true` and a valid `"department"`.
 
 ## 4. Viewing on Mobile / Phone
 - On startup, `npm start` prints both `http://localhost:4520` and your LAN URL (`http://<MAC-IP>:4520`).

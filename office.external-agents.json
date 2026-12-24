@@ -1,20 +1,6 @@
 {
-  "_about": "Plug in external agents (CLI tools or HTTP/webhook agents like Muse, OpenAI-compatible bots, n8n, LangGraph, etc.) without editing code. Any entry with \"external\": true and a valid \"department\" joins the office automatically; entries matching an existing seat id (like \"muse\") wire that seat directly to your external adapter.",
+  "_about": "Plug in external agents (CLI tools like OpenAI Codex or HTTP/webhook agents like n8n, LangGraph, Ollama, etc.) without editing code. Any entry with \"external\": true and a valid \"department\" joins the office automatically; entries matching an existing seat id (like \"codex\") wire that seat directly to your external adapter.",
   "_examples": [
-    {
-      "id": "muse",
-      "department": "exec",
-      "external": true,
-      "name": "MUSE",
-      "role": "External Muse Assistant",
-      "does": "Runs via external Muse CLI for creative brainstorming and personal time optimization.",
-      "adapter": {
-        "type": "cli",
-        "command": "muse",
-        "args": ["-p", "{{prompt}}"],
-        "timeoutSec": 180
-      }
-    },
     {
       "id": "quant-webhook",
       "department": "invest",
@@ -32,5 +18,20 @@
       }
     }
   ],
-  "agents": []
+  "agents": [
+    {
+      "id": "codex",
+      "department": "exec",
+      "external": true,
+      "name": "CODEX",
+      "role": "External OpenAI Codex Agent",
+      "does": "Runs directly via OpenAI Codex CLI (read-only sandbox) for technical synthesis, second-opinion reviews, automation scripts, and executive problem-solving without using Antigravity/Gemini quota.",
+      "adapter": {
+        "type": "cli",
+        "command": "codex",
+        "args": ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "{{prompt}}"],
+        "timeoutSec": 180
+      }
+    }
+  ]
 }

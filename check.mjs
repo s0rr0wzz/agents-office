@@ -46,16 +46,16 @@ await step('roster: office.agents.json validates (52 agents, 9 leads on Neon)', 
   if (leads.length !== 9 || leads.some(a => a.model !== 'neon')) throw new Error('leads must all be neon: ' + leads.map(a => a.id + ':' + a.model).join(','));
   return `52 agents · 9 leads on Neon · ${r.customised} customised${r.files.length ? ' · ' + r.files.join(' + ') : ''}`;
 });
-await step('roster: external agents (CLI/HTTP like Muse) validate and plug in', async () => {
+await step('roster: external agents (CLI/HTTP like Codex) validate and plug in', async () => {
   const { validate } = await import('./roster.mjs');
   const r = validate({ agents: [
-    { id: 'muse', department: 'exec', external: true, adapter: { type: 'cli', command: 'muse', args: ['-p', '{{prompt}}'] } },
+    { id: 'codex', department: 'exec', external: true, adapter: { type: 'cli', command: 'codex', args: ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '{{prompt}}'] } },
     { id: 'quantx', department: 'invest', external: true, name: 'QUANT X', adapter: { type: 'http', url: 'http://localhost:8080/agent' } },
   ] });
   if (r.problems.length) throw new Error(r.problems.join(' | '));
-  const m = r.agents.find(a => a.id === 'muse'), q = r.agents.find(a => a.id === 'quantx');
-  if (!m?.adapter || m.adapter.command !== 'muse' || !q?.adapter || q.department !== 'invest') throw new Error('external agents did not register');
-  return 'muse CLI adapter · new external agent quantx→invest HTTP adapter';
+  const c = r.agents.find(a => a.id === 'codex'), q = r.agents.find(a => a.id === 'quantx');
+  if (!c?.adapter || c.adapter.command !== 'codex' || !q?.adapter || q.department !== 'invest') throw new Error('external agents did not register');
+  return 'codex CLI adapter · new external agent quantx→invest HTTP adapter';
 });
 await step('roster: bad edits are refused, not applied', async () => {
   const { validate } = await import('./roster.mjs');
